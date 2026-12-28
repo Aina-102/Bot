@@ -1,608 +1,332 @@
 import os
+import subprocess
 import time
-import webbrowser
-import tkinter as tk
 import pyautogui
 
 # ==========================================
-# CONFIGURATION
+# CONFIGURATION (DEPART 0 - ETAPE 1 + 2)
 # ==========================================
-
-URL_PR_SOCIAL = "https://pr.social/tasks"
-URL_WATCHEARN = "https://watchearn.vip/watch/"
-
-# Fotoana hijanonana ao amin'ny pr.social (5s ho an'ny fitsapana)
-DUREE_MAX_PR_SOCIAL_SEC = 5
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DOSSIER_IMAGES = os.path.join(BASE_DIR, "images")
+DOSSIER_LOGIN_CHROME = os.path.join(DOSSIER_IMAGES, "login_chrome")
+DOSSIER_PR_SOCIAL = os.path.join(DOSSIER_IMAGES, "pr.social")
 DOSSIER_CAPTURES = os.path.join(BASE_DIR, "captures")
 
+URL_PR_SOCIAL = "https://pr.social/tasks"
+
+# Fitsapana : 1 minitra isaky ny profil (avy eo ovaina 30 * 60 rehefa vonona)
+DUREE_TEST_SEC = 60
+DUREE_PRODUCTION_SEC = 30 * 60
+DUREE_PROFIL_SEC = DUREE_TEST_SEC
+
+# Fotoana ho an'ny pr.social ao anatin'ny profil (15 minitra amin'ny production)
+DUREE_PR_SOCIAL_PROD_SEC = 15 * 60
+DUREE_PR_SOCIAL_SEC = min(DUREE_PR_SOCIAL_PROD_SEC, DUREE_PROFIL_SEC)
+
+CHEMINS_CHROME_WINDOWS = [
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+]
+
 TEMPLATES = {
+    # login_chrome
+    "chrome_icone": os.path.join(DOSSIER_LOGIN_CHROME, "chrome_icone.png"),
+    "profil_sarobidy": os.path.join(DOSSIER_LOGIN_CHROME, "profil_sarobidy.png"),
+    "profil_kanto": os.path.join(DOSSIER_LOGIN_CHROME, "profil_kanto.png"),
+    "verif_sarobidy": os.path.join(DOSSIER_LOGIN_CHROME, "verif_sarobidy.png"),
+    "verif_kanto": os.path.join(DOSSIER_LOGIN_CHROME, "verif_kanto.png"),
+    "fermer_chrome": os.path.join(DOSSIER_LOGIN_CHROME, "fermer_chrome.png"),
     # pr.social
-    "profil": os.path.join(DOSSIER_IMAGES, "profil_sarobidy.png"),
-    "instagram": os.path.join(DOSSIER_IMAGES, "instagram.png"),
-    "commencer": os.path.join(DOSSIER_IMAGES, "commencer.png"),
-    "vers_instagram": os.path.join(DOSSIER_IMAGES, "vers instagram.png"),
-    "tache_suivant": os.path.join(DOSSIER_IMAGES, "tache suivant.png"),
-    "follow": os.path.join(DOSSIER_IMAGES, "follow.png"),
-    "retour_pr_social": os.path.join(DOSSIER_IMAGES, "retour vers pr social.png"),
-    "verification": os.path.join(DOSSIER_IMAGES, "verification.png"),
-    # watchearn & youtube
-    "connecter_google": os.path.join(DOSSIER_IMAGES, "connecter_google.png"),
-    "subscriptions_tab": os.path.join(DOSSIER_IMAGES, "subscriptions.png"),
-    "views_tab": os.path.join(DOSSIER_IMAGES, "views.png"),
-    "check": os.path.join(DOSSIER_IMAGES, "check.png"),
-    "start": os.path.join(DOSSIER_IMAGES, "start.png"),
-    "continue_watch": os.path.join(DOSSIER_IMAGES, "continue_watch.png"),
-    "completed": os.path.join(DOSSIER_IMAGES, "completed.png"),
-    "copy": os.path.join(DOSSIER_IMAGES, "copy.png"),
-    "open_video": os.path.join(DOSSIER_IMAGES, "open-video.png"),
-    "barre_recherche": os.path.join(DOSSIER_IMAGES, "barre_recherche_youtube.png"),
-    "abonner": os.path.join(DOSSIER_IMAGES, "abonner.png"),
-    "play": os.path.join(DOSSIER_IMAGES, "play.png"),
-    "return_watch": os.path.join(DOSSIER_IMAGES, "return_watch.png"),
+    "barre_url": os.path.join(DOSSIER_PR_SOCIAL, "barre_url.png"),
+    "premier_lien": os.path.join(DOSSIER_PR_SOCIAL, "premier_lien.png"),
+    "verif_pr_social": os.path.join(DOSSIER_PR_SOCIAL, "verif_pr_social.png"),
+    "instagram": os.path.join(DOSSIER_PR_SOCIAL, "instagram.png"),
+    "vers_instagram": os.path.join(DOSSIER_PR_SOCIAL, "vers_instagram.png"),
+    "follow": os.path.join(DOSSIER_PR_SOCIAL, "follow.png"),
+    "verif_insta": os.path.join(DOSSIER_PR_SOCIAL, "verif_insta.png"),
+    "return_pr": os.path.join(DOSSIER_PR_SOCIAL, "return_pr.png"),
+    "tache_suivant": os.path.join(DOSSIER_PR_SOCIAL, "tache_suivant.png"),
+    "autre_tache": os.path.join(DOSSIER_PR_SOCIAL, "autre_tache.png"),
 }
 
-TIMEOUT_INSTAGRAM = 6.0
-TIMEOUT_COMMENCER = 5.0
-TIMEOUT_ACTION = 0.8
-TIMEOUT_CONNECTER_GOOGLE = 3.0
-TIMEOUT_CHECK = 3.0
-TIMEOUT_START = 3.0
-TIMEOUT_CONTINUE_WATCH = 3.0
-TIMEOUT_COPY = 6.0
-TIMEOUT_OPEN_VIDEO = 6.0
-TIMEOUT_YOUTUBE = 8.0
-TIMEOUT_ABONNER = 8.0
-TIMEOUT_PLAY = 6.0
-TIMEOUT_RETURN_WATCH = 8.0
-PAUSE_APRES_PLAY = 2.0
-
-PAS_SCROLL_KELY = -350
-MAX_SCROLL_SUBS = 4
-MAX_SCROLL_VIEWS = 14
-
-INTERVALLE_SCAN = 0.03
-CONFIANCES = (0.86, 0.80, 0.75)
-CONFIANCES_START = (0.90, 0.85, 0.80, 0.76)
-CONFIANCES_PLAY = (0.92, 0.88, 0.84, 0.80)
-
-MAX_CYCLES_PR_SOCIAL = 100
-MAX_SKIPS_CONSECUTIFS = 25
-MAX_CYCLES_WATCHEARN = 500
+CONFIANCES = (0.92, 0.87, 0.82, 0.76)
 
 pyautogui.FAILSAFE = True
-pyautogui.PAUSE = 0.04
+pyautogui.PAUSE = 0.05
 
 
 # ==========================================
-# FITAOVANA : LOGS, CLIPBOARD & CAPTURES
+# LOGS & CAPTURES
 # ==========================================
 
 def log(dingana, hafatra):
     ora = time.strftime("%H:%M:%S")
-    if dingana == "COMPLETED":
-        print(f"[{ora}] [\033[92m{dingana}\033[0m] \033[92m{hafatra}\033[0m")
-    else:
-        print(f"[{ora}] [{dingana}] {hafatra}")
+    print(f"[{ora}] [{dingana}] {hafatra}")
 
 
-def vakiana_clipboard():
-    try:
-        r = tk.Tk()
-        r.withdraw()
-        texte = r.clipboard_get()
-        r.destroy()
-        return (texte or "").strip()
-    except Exception:
-        return ""
-
-
-def sauvegarder_ecran(antony, anarana_rakitra=None):
+def sauvegarder_ecran(antony):
     os.makedirs(DOSSIER_CAPTURES, exist_ok=True)
-    if anarana_rakitra is None:
-        anarana_rakitra = f"{antony}_{time.strftime('%H%M%S')}.png"
-    lalan_sary = os.path.join(DOSSIER_CAPTURES, anarana_rakitra)
+    lalan_sary = os.path.join(DOSSIER_CAPTURES, f"{antony}_{time.strftime('%H%M%S')}.png")
     try:
         pyautogui.screenshot().save(lalan_sary)
-        log("CAPTURE", f"Voatahiry -> {lalan_sary} ({antony})")
+        log("CAPTURE", f"Voatahiry -> {lalan_sary}")
     except Exception as exc:
         log("CAPTURE", f"Tsy nahomby ny capture : {exc}")
 
 
-def verifier_templates(cles_requises):
-    tsy_hita = [cle for cle in cles_requises if not os.path.exists(TEMPLATES[cle])]
-    if tsy_hita:
-        log("INIT", f"Sary tsy hita ao amin'ny images/ : {', '.join(tsy_hita)}")
-        return False
-    return True
-
-
-def resoudre_template_optionnel(cle, anarana_hafa):
-    if os.path.exists(TEMPLATES[cle]):
-        return True
-    for anarana in anarana_hafa:
-        secours = os.path.join(DOSSIER_IMAGES, anarana)
-        if os.path.exists(secours):
-            TEMPLATES[cle] = secours
-            return True
-    return False
-
-
-def faritra_navigateur():
-    """Manalavitra ny barre des tâches (Photoshop, sns.) ao ambany sy ny onglets ao ambony."""
-    largeur, hauteur = pyautogui.size()
-    top = int(hauteur * 0.11)
-    bottom = int(hauteur * 0.93)
-    return (0, top, largeur, max(100, bottom - top))
-
-
-def faritra_ecran_video():
-    largeur, hauteur = pyautogui.size()
-    return (int(largeur * 0.10), int(hauteur * 0.14), int(largeur * 0.80), int(hauteur * 0.72))
-
-
-def reinitialiser_zoom_navigateur():
-    """Mamerina ny zoom navigateur ho 100% mba tsy ho tapaka ny Start Task."""
-    pyautogui.hotkey("ctrl", "0")
-    time.sleep(0.5)
-
-
 # ==========================================
-# FIKAROHANA & TSIKIRA
+# FIKAROHANA SARY & VERIFICATION
 # ==========================================
 
-def get_confidences_pour(cle, confidences=CONFIANCES):
-    if confidences is not CONFIANCES:
-        return confidences
-    if cle == "start":
-        return CONFIANCES_START
-    return confidences
-
-
-def est_dans_zone_securisee(pos, region):
-    if pos is None or region is None:
-        return pos is not None
-    rx, ry, rw, rh = region
-    x, y = pos
-    return (rx <= x <= rx + rw) and (ry <= y <= ry + rh)
-
-
-def hitady_sary(cle, timeout=TIMEOUT_ACTION, confidences=CONFIANCES, scroll_max=0, region=None):
-    if not os.path.exists(TEMPLATES[cle]):
+def hitady_sary(cle, timeout=6.0, region=None):
+    lalan_sary = TEMPLATES.get(cle)
+    if not lalan_sary or not os.path.exists(lalan_sary):
         return None
-    lalan_sary = TEMPLATES[cle]
-    confs = get_confidences_pour(cle, confidences)
-    zone = region if region is not None else faritra_navigateur()
-    fanombohana = time.time()
-    scrolls = 0
 
-    while time.time() - fanombohana < timeout:
-        for conf in confs:
+    fanombohana = time.monotonic()
+    while (time.monotonic() - fanombohana) < timeout:
+        for conf in CONFIANCES:
             try:
-                pos = pyautogui.locateCenterOnScreen(lalan_sary, confidence=conf, grayscale=True, region=zone)
-                if est_dans_zone_securisee(pos, zone):
+                pos = pyautogui.locateCenterOnScreen(
+                    lalan_sary,
+                    confidence=conf,
+                    grayscale=True,
+                    region=region,
+                )
+                if pos is not None:
                     return pos
             except pyautogui.ImageNotFoundException:
                 pass
             except TypeError:
                 try:
-                    pos = pyautogui.locateCenterOnScreen(lalan_sary, grayscale=True, region=zone)
-                    if est_dans_zone_securisee(pos, zone):
+                    pos = pyautogui.locateCenterOnScreen(lalan_sary, grayscale=True, region=region)
+                    if pos is not None:
                         return pos
                 except Exception:
                     return None
             except Exception:
                 return None
-
-        if scroll_max > 0 and scrolls < scroll_max and (time.time() - fanombohana) > (scrolls + 1) * (timeout / (scroll_max + 1)):
-            pyautogui.scroll(-350 if scrolls % 2 == 0 else 350)
-            scrolls += 1
-
-        if INTERVALLE_SCAN > 0:
-            time.sleep(INTERVALLE_SCAN)
-
+        time.sleep(0.15)
     return None
 
 
-def tsindrio(cle, timeout=TIMEOUT_ACTION, confidences=CONFIANCES, scroll_max=0, capturer=False, region=None):
-    pos = hitady_sary(cle, timeout=timeout, confidences=confidences, scroll_max=scroll_max, region=region)
+def tsindrio_sary(cle, timeout=6.0, region=None, capturer_raha_tsy_hita=True):
+    pos = hitady_sary(cle, timeout=timeout, region=region)
     if pos is None:
-        log("MISS", f"Tsy hita ny '{cle}' ({timeout}s)")
-        if capturer:
+        log("MISS", f"Tsy hita ny sary '{cle}' ({TEMPLATES.get(cle)})")
+        if capturer_raha_tsy_hita:
             sauvegarder_ecran(f"miss_{cle}")
         return False
-    pyautogui.moveTo(pos[0], pos[1])
+    pyautogui.moveTo(pos[0], pos[1], duration=0.15)
     pyautogui.click(pos)
-    log("CLIC", f"'{cle}' @ {pos}")
+    log("CLIC", f"'{cle}' @ ({pos[0]}, {pos[1]})")
     return True
 
 
-def tsindrio_play_azo_antoka():
-    if not resoudre_template_optionnel("play", ["play.jpg"]):
-        log("MISS", "Tsy hita ny images/play.png")
-        return False
-
-    faritra = faritra_ecran_video()
-    pos = hitady_sary("play", timeout=TIMEOUT_PLAY, confidences=CONFIANCES_PLAY, scroll_max=0, region=faritra)
-
-    if pos is not None:
-        time.sleep(0.25)
-        pos2 = hitady_sary("play", timeout=0.6, confidences=CONFIANCES_PLAY, scroll_max=0, region=faritra)
-        if pos2 is not None and abs(pos2[0] - pos[0]) <= 25 and abs(pos2[1] - pos[1]) <= 25:
-            pyautogui.moveTo(pos2[0], pos2[1])
-            pyautogui.click(pos2)
-            log("CLIC", f"'play' (marina) @ {pos2}")
-            return True
-        log("WARN", "Niova ny toerana/sary play -> tsy tsindrina mba tsy hikasika zavatra hafa.")
-        sauvegarder_ecran("play_tsy_marina")
-        return False
-
-    log("MISS", "Tsy hita azo antoka ny play.png -> manandrana 'k'")
-    pyautogui.press("k")
-    return True
-
-
-def miverina_watchearn():
-    if resoudre_template_optionnel("return_watch", ["return-watch.png", "return_watch.jpg"]):
-        if tsindrio("return_watch", timeout=TIMEOUT_RETURN_WATCH, scroll_max=1, capturer=True):
-            time.sleep(1.0)
-            return True
-    log("RETOUR", "Tsy hita return_watch.png -> miverina amin'ny Ctrl+Shift+Tab")
-    pyautogui.hotkey("ctrl", "shift", "tab")
-    time.sleep(0.8)
-    return True
-
-
-def mitady_midina_tsikelikely(cles_kendrena, max_scroll, pas_scroll=PAS_SCROLL_KELY):
-    """Mitady eo amin'ny faritra navigateur (tsy mikasika taskbar), avy eo mi-scroll midina kely."""
-    zone = faritra_navigateur()
-    for cle in cles_kendrena:
-        if cle == "continue_watch":
-            resoudre_template_optionnel("continue_watch", ["continue-watch.png", "continue_watching.png"])
-        elif cle == "check":
-            resoudre_template_optionnel("check", ["check.jpg", "verifier.png"])
-        elif cle == "start":
-            resoudre_template_optionnel("start", ["start_task.png", "start-task.png", "start.jpg"])
-        pos = hitady_sary(cle, timeout=0.35, region=zone)
+def verifier_profil_tafiditra(cle_profil, cle_verif):
+    """Manamarina fa tena tafiditra ao amin'ny profil marina ilay bot."""
+    if os.path.exists(TEMPLATES[cle_verif]):
+        pos = hitady_sary(cle_verif, timeout=5.0)
         if pos is not None:
-            return cle, pos
-
-    for dingana in range(1, max_scroll + 1):
-        pyautogui.scroll(pas_scroll)
-        time.sleep(0.3)
-        for cle in cles_kendrena:
-            if cle == "continue_watch":
-                resoudre_template_optionnel("continue_watch", ["continue-watch.png", "continue_watching.png"])
-            elif cle == "check":
-                resoudre_template_optionnel("check", ["check.jpg", "verifier.png"])
-            elif cle == "start":
-                resoudre_template_optionnel("start", ["start_task.png", "start-task.png", "start.jpg"])
-            pos = hitady_sary(cle, timeout=0.35, region=zone)
-            if pos is not None:
-                log("SCROLL", f"Hita '{cle}' taorian'ny scroll #{dingana}")
-                return cle, pos
-
-    return None, None
-
-
-# ==========================================
-# WATCHEARN : SUBSCRIPTIONS & VIEWS
-# ==========================================
-
-def manao_check(pos_check=None):
-    log("CHECK", "Manindry check.png...")
-    if pos_check is not None:
-        pyautogui.moveTo(pos_check[0], pos_check[1])
-        pyautogui.click(pos_check)
-        log("CLIC", f"'check' @ {pos_check}")
-    elif not tsindrio("check", timeout=TIMEOUT_CHECK, scroll_max=2, capturer=True):
-        return False
-    time.sleep(1.5)
-    if resoudre_template_optionnel("completed", ["completed.jpg"]) and hitady_sary("completed", timeout=0.8) is not None:
-        log("COMPLETED", "Voamarina fa vita (Completed - maitso).")
-    return True
-
-
-def manao_continue_watching(pos_continue=None):
-    log("CONTINUE", "Manindry continue_watch.png -> play.png -> 2s -> return_watch.png")
-    if pos_continue is not None:
-        pyautogui.moveTo(pos_continue[0], pos_continue[1])
-        pyautogui.click(pos_continue)
-        log("CLIC", f"'continue_watch' @ {pos_continue}")
-    time.sleep(1.5)
-    if tsindrio_play_azo_antoka():
-        log("WAIT", f"Miandry {PAUSE_APRES_PLAY}s aorian'ny play...")
-        time.sleep(PAUSE_APRES_PLAY)
-    miverina_watchearn()
-    if resoudre_template_optionnel("completed", ["completed.jpg"]) and hitady_sary("completed", timeout=0.8) is not None:
-        log("COMPLETED", "Task vita aorian'ny continue watching.")
-    return True
-
-
-def manao_tache_subscription(pos_start=None):
-    log("SUBS", "Manomboka task ao amin'ny SUBSCRIPTIONS...")
-    if pos_start is not None:
-        pyautogui.moveTo(pos_start[0], pos_start[1])
-        pyautogui.click(pos_start)
-        log("CLIC", f"'start' @ {pos_start}")
-    elif not tsindrio("start", timeout=TIMEOUT_START, scroll_max=2):
+            log("VERIF_OK", f"Voamarina '{cle_verif}' @ ({pos[0]}, {pos[1]})")
+            return True
+        log("VERIF_FAIL", f"Tsy hita '{cle_verif}' -> mety tsy mbola tafiditra ao amin'ny profil marina.")
+        sauvegarder_ecran(f"verif_fail_{cle_profil}")
         return False
 
-    time.sleep(0.8)
-
-    if not resoudre_template_optionnel("copy", ["copy.jpg", "copier.png"]):
-        log("MISS", "Tsy hita ny images/copy.png")
-        return False
-    if not tsindrio("copy", timeout=TIMEOUT_COPY, scroll_max=1, capturer=True):
-        return False
-    time.sleep(0.4)
-    if not vakiana_clipboard():
-        time.sleep(0.4)
-
-    if not resoudre_template_optionnel("open_video", ["open_video.png", "open_video.jpg", "open-video.jpg"]):
-        log("MISS", "Tsy hita ny images/open-video.png")
-        return False
-    if not tsindrio("open_video", timeout=TIMEOUT_OPEN_VIDEO, scroll_max=2, capturer=True):
-        return False
-
-    time.sleep(2.5)
-    if resoudre_template_optionnel("barre_recherche", ["barre_recherche.png", "search_youtube.png"]):
-        if not tsindrio("barre_recherche", timeout=TIMEOUT_YOUTUBE, capturer=False):
-            pyautogui.press("/")
-    else:
-        pyautogui.press("/")
-
-    time.sleep(0.35)
-    pyautogui.hotkey("ctrl", "a")
-    pyautogui.hotkey("ctrl", "v")
-    time.sleep(0.25)
-    pyautogui.press("enter")
-
-    time.sleep(2.2)
-    if resoudre_template_optionnel("abonner", ["abonner.jpg", "subscribe.png"]):
-        if not tsindrio("abonner", timeout=TIMEOUT_ABONNER, scroll_max=3, capturer=True):
-            log("MISS", "Tsy hita ny abonner.png")
-    else:
-        log("MISS", "Tsy hita ny images/abonner.png")
-
-    time.sleep(0.8)
-    miverina_watchearn()
-    log("COMPLETED", "Task SUBSCRIPTIONS vita.")
-    return True
-
-
-def manao_tache_view(pos_start=None):
-    log("VIEWS", "Manomboka task ao amin'ny VIEWS...")
-    if pos_start is not None:
-        pyautogui.moveTo(pos_start[0], pos_start[1])
-        pyautogui.click(pos_start)
-        log("CLIC", f"'start' @ {pos_start}")
-    elif not tsindrio("start", timeout=TIMEOUT_START, scroll_max=2):
-        return False
-
-    time.sleep(0.8)
-    if not resoudre_template_optionnel("open_video", ["open_video.png", "open_video.jpg", "open-video.jpg"]):
-        log("MISS", "Tsy hita ny images/open-video.png")
-        return False
-    if not tsindrio("open_video", timeout=TIMEOUT_OPEN_VIDEO, scroll_max=2, capturer=True):
-        return False
-
-    time.sleep(1.5)
-    if tsindrio_play_azo_antoka():
-        log("WAIT", f"Miandry {PAUSE_APRES_PLAY}s aorian'ny play...")
-        time.sleep(PAUSE_APRES_PLAY)
-
-    miverina_watchearn()
-    log("COMPLETED", "Task VIEWS vita.")
-    return True
-
-
-def mandeha_watchearn(validees_pr=0):
-    log("LIMITE", f"Tapitra ny fotoana tao amin'ny pr.social ({DUREE_MAX_PR_SOCIAL_SEC}s) -> {URL_WATCHEARN} (ok={validees_pr})")
-    webbrowser.open(URL_WATCHEARN)
-    time.sleep(2.5)
-    reinitialiser_zoom_navigateur()
-
-    if resoudre_template_optionnel("connecter_google", ["connecter-google.png"]):
-        if tsindrio("connecter_google", timeout=TIMEOUT_CONNECTER_GOOGLE, scroll_max=1, capturer=False):
-            log("LOGIN", "Nisafidy connecter_google -> miandry kely...")
-            time.sleep(3.0)
-        else:
-            log("LOGIN", "Efa tafaconnect (tsy hita ny connecter_google).")
-
-    if not os.path.exists(TEMPLATES["start"]):
-        resoudre_template_optionnel("start", ["start_task.png", "start-task.png", "start.jpg"])
-    if not os.path.exists(TEMPLATES["start"]):
-        log("WARN", "Tsy hita ao amin'ny images/ ny start.png !")
-
-    subs_vita = False
-    if resoudre_template_optionnel("subscriptions_tab", ["subscriptions_tab.png", "subscription.png"]):
-        if hitady_sary("subscriptions_tab", timeout=0.6) is not None:
-            tsindrio("subscriptions_tab", timeout=0.8, scroll_max=0)
-            time.sleep(0.5)
-            karazana_s, pos_s = mitady_midina_tsikelikely(["check", "start"], max_scroll=MAX_SCROLL_SUBS)
-            if karazana_s == "check":
-                manao_check(pos_s)
-            elif karazana_s == "start":
-                manao_tache_subscription(pos_s)
-            else:
-                log("INFO", "Tsy misy SUBSCRIPTIONS -> mifindra mivantana amin'ny VIEWS.")
-                subs_vita = True
-        else:
-            subs_vita = True
-    else:
-        subs_vita = True
-
-    tsy_hita_count = 0
-
-    for cycle in range(1, MAX_CYCLES_WATCHEARN + 1):
-        log("WATCH", f"Fihodinana #{cycle}/{MAX_CYCLES_WATCHEARN} (VIEWS)")
-
-        if not subs_vita:
-            karazana_s, pos_s = mitady_midina_tsikelikely(["check", "start"], max_scroll=2)
-            if karazana_s == "check":
-                tsy_hita_count = 0
-                manao_check(pos_s)
-                continue
-            if karazana_s == "start":
-                tsy_hita_count = 0
-                manao_tache_subscription(pos_s)
-                continue
-            subs_vita = True
-
-        karazana_v, pos_v = mitady_midina_tsikelikely(["continue_watch", "check", "start"], max_scroll=MAX_SCROLL_VIEWS)
-        if karazana_v == "continue_watch":
-            tsy_hita_count = 0
-            manao_continue_watching(pos_v)
-            continue
-        if karazana_v == "check":
-            tsy_hita_count = 0
-            manao_check(pos_v)
-            continue
-        if karazana_v == "start":
-            tsy_hita_count = 0
-            manao_tache_view(pos_v)
-            continue
-
-        tsy_hita_count += 1
-        log("WAIT", f"Tsy hita start/continue_watch ao amin'ny VIEWS ({tsy_hita_count}) -> miakatra kely ary manandrana indray.")
-        sauvegarder_ecran("miss_start_views")
-        reinitialiser_zoom_navigateur()
-        pyautogui.scroll(3000)
-        time.sleep(1.2)
-        if tsy_hita_count >= 4:
-            log("STOP", "Tsy hita mihitsy ny start.png ao amin'ny VIEWS (hamarino ny images/start.png sy zoom navigateur).")
-            return
-
-
-# ==========================================
-# PR.SOCIAL
-# ==========================================
-
-def revenir_pr_social_sans_follow():
-    log("RETOUR", "Tsy hita ny follow -> miverina ao amin'ny pr.social")
-    if tsindrio("retour_pr_social", timeout=max(TIMEOUT_ACTION, 2.5), capturer=False):
+    pos_encore_selecteur = hitady_sary(cle_profil, timeout=1.5)
+    if pos_encore_selecteur is None:
+        log("VERIF_PARTIEL", f"Tsy hita intsony ny bokotra fidirana '{cle_profil}' (tsy misy verif_* ka araho maso).")
         return True
-    pyautogui.hotkey("ctrl", "shift", "tab")
-    time.sleep(0.5)
-    if hitady_sary("commencer", timeout=1.0) is None and hitady_sary("tache_suivant", timeout=1.0) is None:
-        pyautogui.hotkey("alt", "left")
-        time.sleep(0.6)
+
+    log("VERIF_FAIL", f"Mbola eo amin'ny pejy fisafidianana profil '{cle_profil}'.")
+    sauvegarder_ecran(f"toujours_selecteur_{cle_profil}")
+    return False
+
+
+def verifier_pr_social_tafiditra(tentatives=2):
+    """Manamarina fa tena tafiditra ao amin'ny pr.social ilay bot."""
+    if os.path.exists(TEMPLATES["verif_pr_social"]):
+        for i in range(1, tentatives + 1):
+            pos = hitady_sary("verif_pr_social", timeout=5.0)
+            if pos is not None:
+                log("VERIF_OK", f"Voamarina fa ao amin'ny pr.social @ ({pos[0]}, {pos[1]}) (andrana #{i})")
+                return True
+            if i < tentatives:
+                log("VERIF_RETRY", "Mbola tsy hita 'verif_pr_social.png' -> miandry kely dia manandrana indray...")
+                time.sleep(2.0)
+
+        log("VERIF_FAIL", "Tsy hita 'verif_pr_social.png' -> tsy azo antoka fa ao amin'ny pr.social.")
+        sauvegarder_ecran("verif_fail_pr_social")
+        return False
+
+    log("VERIF_PARTIEL", "Tsy misy 'verif_pr_social.png' -> miandry kely dia manohy.")
     return True
 
 
-def traiter_boucle_pr_social(date_fin_pr_social):
-    validees = 0
-    skips = 0
+# ==========================================
+# CHROME : SOKAFANA, SAFIDY PROFIL, AKATONY
+# ==========================================
 
-    for cycle in range(1, MAX_CYCLES_PR_SOCIAL + 1):
-        if time.time() >= date_fin_pr_social:
-            mandeha_watchearn(validees)
+def sokafana_chrome():
+    log("CHROME", "Manokatra Chrome...")
+    if os.path.exists(TEMPLATES["chrome_icone"]):
+        if tsindrio_sary("chrome_icone", timeout=4.0, capturer_raha_tsy_hita=False):
+            time.sleep(2.0)
+            return True
+
+    for chemin in CHEMINS_CHROME_WINDOWS:
+        if os.path.exists(chemin):
+            subprocess.Popen([chemin, "--profile-picker"])
+            time.sleep(2.5)
+            return True
+
+    log("ERREUR", "Tsy hita ny Chrome (na chrome_icone.png na chrome.exe).")
+    sauvegarder_ecran("chrome_tsy_hita")
+    return False
+
+
+def akatony_chrome():
+    log("CHROME", "Manakatona Chrome...")
+    if os.path.exists(TEMPLATES["fermer_chrome"]):
+        if tsindrio_sary("fermer_chrome", timeout=2.5, capturer_raha_tsy_hita=False):
+            time.sleep(1.5)
             return
 
-        log("CYCLE", f"pr.social {cycle}/{MAX_CYCLES_PR_SOCIAL} | ok={validees}")
+    pyautogui.hotkey("alt", "F4")
+    time.sleep(1.5)
 
-        timeout_c = TIMEOUT_COMMENCER if cycle == 1 else max(TIMEOUT_ACTION, 2.0)
-        if not tsindrio("commencer", timeout=timeout_c, scroll_max=2, capturer=(cycle == 1)):
-            if time.time() >= date_fin_pr_social:
-                mandeha_watchearn(validees)
-                return
-            if not tsindrio("tache_suivant", timeout=TIMEOUT_ACTION, scroll_max=1):
-                log("STOP", "Tsy hita na 'commencer' na 'tache_suivant'.")
-                mandeha_watchearn(validees)
-                return
-            skips += 1
-            if skips >= MAX_SKIPS_CONSECUTIFS:
-                mandeha_watchearn(validees)
-                return
-            continue
 
-        if time.time() >= date_fin_pr_social:
-            mandeha_watchearn(validees)
-            return
+def miandry_ao_amin_ny_profil(anarana_profil, duree_sec):
+    fanombohana = time.monotonic()
+    log("WAIT", f"Mijanona ao amin'ny profil '{anarana_profil}' mandritra ny {duree_sec}s...")
+    while True:
+        sisa = duree_sec - (time.monotonic() - fanombohana)
+        if sisa <= 0:
+            break
+        time.sleep(min(5.0, sisa))
+    log("DONE", f"Tapitra ny {duree_sec}s tao amin'ny profil '{anarana_profil}'.")
 
-        if tsindrio("vers_instagram", timeout=max(TIMEOUT_ACTION, 2.5), scroll_max=1):
-            skips = 0
 
-            if not tsindrio("follow", timeout=max(TIMEOUT_ACTION, 3.0), capturer=True):
-                revenir_pr_social_sans_follow()
-                if time.time() >= date_fin_pr_social:
-                    mandeha_watchearn(validees)
-                    return
-                tsindrio("tache_suivant", timeout=TIMEOUT_ACTION)
-                skips += 1
-                if skips >= MAX_SKIPS_CONSECUTIFS:
-                    mandeha_watchearn(validees)
-                    return
-                continue
+# ==========================================
+# PR.SOCIAL : 15 MIN VOALOHANY
+# ==========================================
 
-            if not (
-                tsindrio("retour_pr_social", timeout=max(TIMEOUT_ACTION, 2.5), capturer=True)
-                and tsindrio("verification", timeout=max(TIMEOUT_ACTION, 2.5), capturer=True)
-            ):
-                if time.time() >= date_fin_pr_social:
-                    mandeha_watchearn(validees)
-                    return
-                tsindrio("tache_suivant", timeout=TIMEOUT_ACTION)
-                continue
+def mandeha_pr_social(anarana_profil, duree_sec):
+    fanombohana = time.monotonic()
+    log("PR_SOCIAL", f"[{anarana_profil}] Manokatra barre d'adresse -> {URL_PR_SOCIAL}")
 
-            validees += 1
-            log("COMPLETED", f"#{cycle} vita (total={validees})")
+    if os.path.exists(TEMPLATES["barre_url"]):
+        if not tsindrio_sary("barre_url", timeout=2.0, capturer_raha_tsy_hita=False):
+            pyautogui.hotkey("ctrl", "l")
+    else:
+        pyautogui.hotkey("ctrl", "l")
 
-            if time.time() >= date_fin_pr_social:
-                mandeha_watchearn(validees)
-                return
+    time.sleep(0.3)
+    pyautogui.hotkey("ctrl", "a")
+    pyautogui.write(URL_PR_SOCIAL, interval=0.02)
+    time.sleep(0.8)
 
-            if hitady_sary("commencer", timeout=max(TIMEOUT_ACTION, 2.0)) is None:
-                tsindrio("tache_suivant", timeout=TIMEOUT_ACTION)
+    # Cas 1 : efa tafiditra mivantana ao amin'ny pr.social
+    if os.path.exists(TEMPLATES["verif_pr_social"]) and hitady_sary("verif_pr_social", timeout=1.5) is not None:
+        log("PR_SOCIAL", "Cas 1 : efa tafiditra mivantana ao amin'ny pr.social.")
+    else:
+        # Cas 2 : tsindrina ny premier_lien.png (resultat/suggestion voalohany)
+        pyautogui.press("escape")
+        time.sleep(0.2)
+        if os.path.exists(TEMPLATES["premier_lien"]):
+            if tsindrio_sary("premier_lien", timeout=3.0, capturer_raha_tsy_hita=False):
+                log("PR_SOCIAL", "Cas 2 : voatsindry ny premier_lien.png.")
+                time.sleep(2.5)
+            else:
+                pyautogui.press("enter")
+                time.sleep(2.5)
+                if os.path.exists(TEMPLATES["verif_pr_social"]) and hitady_sary("verif_pr_social", timeout=1.0) is None:
+                    tsindrio_sary("premier_lien", timeout=2.5, capturer_raha_tsy_hita=True)
+                    time.sleep(2.5)
         else:
-            if time.time() >= date_fin_pr_social:
-                mandeha_watchearn(validees)
-                return
-            tsindrio("tache_suivant", timeout=TIMEOUT_ACTION, capturer=True)
-            skips += 1
-            if skips >= MAX_SKIPS_CONSECUTIFS:
-                mandeha_watchearn(validees)
-                return
+            pyautogui.press("enter")
+            time.sleep(2.5)
 
-    mandeha_watchearn(validees)
+    if not verifier_pr_social_tafiditra():
+        return False
+
+    log("PR_SOCIAL", f"[{anarana_profil}] Miasa ao amin'ny pr.social mandritra ny {duree_sec}s...")
+    while True:
+        sisa = duree_sec - (time.monotonic() - fanombohana)
+        if sisa <= 0:
+            break
+        time.sleep(min(5.0, sisa))
+
+    log("PR_SOCIAL", f"[{anarana_profil}] Tapitra ny fotoana tao amin'ny pr.social.")
+    return True
+
+
+def executer_profil(anarana_profil, cle_profil, cle_verif, duree_profil_sec, duree_pr_social_sec):
+    if not sokafana_chrome():
+        return False
+
+    if not tsindrio_sary(cle_profil, timeout=8.0):
+        akatony_chrome()
+        return False
+
+    time.sleep(2.0)
+
+    if not verifier_profil_tafiditra(cle_profil, cle_verif):
+        log("STOP", f"Tsy voamarina ny fidirana tao amin'ny '{anarana_profil}'.")
+        akatony_chrome()
+        return False
+
+    fanombohana_profil = time.monotonic()
+
+    # 1. 15 minitra voalohany : pr.social
+    duree_pr = min(duree_pr_social_sec, duree_profil_sec)
+    mandeha_pr_social(anarana_profil, duree_pr)
+
+    # 2. Fotoana sisa ao anatin'ny profil (hatramin'ny 30 min)
+    sisa_profil = duree_profil_sec - (time.monotonic() - fanombohana_profil)
+    if sisa_profil > 0:
+        miandry_ao_amin_ny_profil(anarana_profil, sisa_profil)
+
+    akatony_chrome()
+    return True
 
 
 def main():
-    cles_pr = [
-        "instagram",
-        "commencer",
-        "vers_instagram",
-        "tache_suivant",
-        "follow",
-        "retour_pr_social",
-        "verification",
-    ]
-    if not verifier_templates(cles_pr):
+    if not os.path.exists(TEMPLATES["profil_sarobidy"]):
+        log("INIT", f"Tsy hita ny {TEMPLATES['profil_sarobidy']}")
+        return
+    if not os.path.exists(TEMPLATES["profil_kanto"]):
+        log("INIT", f"Tsy hita ny {TEMPLATES['profil_kanto']}")
         return
 
-    if os.path.exists(TEMPLATES["profil"]):
-        hitady_sary("profil", timeout=0.6)
-
-    webbrowser.open(URL_PR_SOCIAL)
-    date_fin_pr_social = time.time() + DUREE_MAX_PR_SOCIAL_SEC
-
-    if not tsindrio("instagram", timeout=TIMEOUT_INSTAGRAM, scroll_max=2, capturer=True):
-        log("STOP", "Tsy hita ny Instagram.")
-        if time.time() >= date_fin_pr_social:
-            mandeha_watchearn(0)
+    # 1. Profil voalohany : Sarobidy
+    ok_sarobidy = executer_profil(
+        anarana_profil="profil_sarobidy",
+        cle_profil="profil_sarobidy",
+        cle_verif="verif_sarobidy",
+        duree_profil_sec=DUREE_PROFIL_SEC,
+        duree_pr_social_sec=DUREE_PR_SOCIAL_SEC,
+    )
+    if not ok_sarobidy:
         return
 
-    traiter_boucle_pr_social(date_fin_pr_social)
+    # 2. Profil faharoa : Kanto
+    executer_profil(
+        anarana_profil="profil_kanto",
+        cle_profil="profil_kanto",
+        cle_verif="verif_kanto",
+        duree_profil_sec=DUREE_PROFIL_SEC,
+        duree_pr_social_sec=DUREE_PR_SOCIAL_SEC,
+    )
 
 
 if __name__ == "__main__":
     try:
         main()
     except pyautogui.FailSafeException:
-        log("STOP", "FailSafe nirehitra.")
+        log("STOP", "FailSafe nirehitra (mouse teny amin'ny zoro).")
     except Exception as exc:
         log("ERREUR", str(exc))
         sauvegarder_ecran("exception")
