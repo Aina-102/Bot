@@ -4,29 +4,37 @@ import time
 import pyautogui
 
 # ==========================================
-# CONFIGURATION (DEPART 0 - ETAPE 1..40)
+# CONFIGURATION (DEPART 0 - ETAPE 1..44)
 # ==========================================
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DOSSIER_IMAGES = os.path.join(BASE_DIR, "images")
 DOSSIER_LOGIN_CHROME = os.path.join(DOSSIER_IMAGES, "login_chrome")
 DOSSIER_PR_SOCIAL = os.path.join(DOSSIER_IMAGES, "pr.social")
+DOSSIER_WATCHEARN = os.path.join(DOSSIER_IMAGES, "watchearn")
 DOSSIER_CAPTURES = os.path.join(BASE_DIR, "captures")
 
 URL_PR_SOCIAL = "https://pr.social/tasks"
+URL_WATCHEARN = "https://watchearn.vip/watch/"
 
-# Mode test : tsy manakatona Chrome hoazy ary tsy miandry 15 minitra rehefa tapitra ny boucle
+# Mode test : tsy manakatona Chrome hoazy ary tsy miandry lava rehefa tapitra ny boucle
 MODE_TEST = True
 FERMER_CHROME_AUTO = False
 MIANDRY_FIN_PROFIL = False
 
-DUREE_TEST_SEC = 60
-DUREE_PROFIL_PROD_SEC = 15 * 60
-DUREE_PROFIL_SEC = DUREE_TEST_SEC if MODE_TEST else DUREE_PROFIL_PROD_SEC
+# Fotoana ho an'ny watchearn aorian'ny pr.social
+DUREE_WATCHEARN_TEST_SEC = 60
+DUREE_WATCHEARN_PROD_SEC = 10 * 60
+DUREE_WATCHEARN_SEC = DUREE_WATCHEARN_TEST_SEC if MODE_TEST else DUREE_WATCHEARN_PROD_SEC
 
-# Fotoana ho an'ny pr.social ao anatin'ny profil (15 minitra feno)
+# Fotoana ho an'ny pr.social ao anatin'ny profil (30s test / 15 min prod)
+DUREE_PR_SOCIAL_TEST_SEC = 30
 DUREE_PR_SOCIAL_PROD_SEC = 15 * 60
-DUREE_PR_SOCIAL_SEC = min(DUREE_PR_SOCIAL_PROD_SEC, DUREE_PROFIL_SEC)
+DUREE_PR_SOCIAL_SEC = DUREE_PR_SOCIAL_TEST_SEC if MODE_TEST else DUREE_PR_SOCIAL_PROD_SEC
+
+DUREE_TEST_SEC = DUREE_PR_SOCIAL_TEST_SEC + DUREE_WATCHEARN_TEST_SEC
+DUREE_PROFIL_PROD_SEC = DUREE_PR_SOCIAL_PROD_SEC + DUREE_WATCHEARN_PROD_SEC
+DUREE_PROFIL_SEC = DUREE_TEST_SEC if MODE_TEST else DUREE_PROFIL_PROD_SEC
 
 # Ratios disposition (malalaka sy mifanakaiky eo amin'ny colonne ankavanana)
 # (left_ratio, top_ratio, width_ratio, height_ratio)
@@ -38,6 +46,8 @@ RATIO_FLECHE_INSTA = (0.67, 0.36, 0.32, 0.52)
 RATIO_RESEAUX_INSTA = (0.22, 0.24, 0.20, 0.16)
 # Faritra bouton Follow principal (mahafaoka Follow lava sy Follow fohy, tsy mikasika Suggested for you)
 RATIO_INSTA_FOLLOW_PRINCIPAL = (0.27, 0.29, 0.43, 0.18)
+# Faritra bokotra SIGN IN WITH GOOGLE eo amin'ny pejy watchearn/signin
+RATIO_WATCHEARN_GOOGLE = (0.45, 0.22, 0.26, 0.14)
 
 MAX_CYCLES_PR_SOCIAL = 200
 MAX_SKIPS_CONSECUTIFS = 20
@@ -73,6 +83,8 @@ TEMPLATES = {
     "x": os.path.join(DOSSIER_PR_SOCIAL, "x.png"),
     "tache_suivant": os.path.join(DOSSIER_PR_SOCIAL, "tache_suivant.png"),
     "autre_tache": os.path.join(DOSSIER_PR_SOCIAL, "autre_tache.png"),
+    # watchearn
+    "connecter_google": os.path.join(DOSSIER_WATCHEARN, "connecter_google.png"),
 }
 
 CONFIANCES = (0.90, 0.84, 0.78)
@@ -106,11 +118,11 @@ def sauvegarder_ecran(antony):
         log("CAPTURE", f"Tsy nahomby ny capture : {exc}")
 
 
-def resoudre_template_optionnel(cle, anarana_hafa):
+def resoudre_template_optionnel(cle, dossiers_sy_anarana):
     if os.path.exists(TEMPLATES.get(cle, "")):
         return True
-    for anarana in anarana_hafa:
-        secours = os.path.join(DOSSIER_PR_SOCIAL, anarana)
+    for dossier, anarana in dossiers_sy_anarana:
+        secours = os.path.join(dossier, anarana)
         if os.path.exists(secours):
             TEMPLATES[cle] = secours
             return True
@@ -127,6 +139,28 @@ def region_depuis_ratio(ratio):
     width = max(1, min(int(largeur * wr), largeur - left))
     height = max(1, min(int(hauteur * hr), hauteur - top))
     return (left, top, width, height)
+
+
+def copier_presse_papiers(texte):
+    try:
+        import pyperclip
+        pyperclip.copy(texte)
+        return True
+    except Exception:
+        pass
+    if os.name == "nt":
+        try:
+            cmd = f'Set-Clipboard -Value "{texte}"'
+            subprocess.run(
+                ["powershell", "-NoProfile", "-Command", cmd],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return True
+        except Exception:
+            return False
+    return False
 
 
 # ==========================================
@@ -237,7 +271,6 @@ def hitady_bouton_follow_bleu_opencv(region):
     img_bgr = cv2.cvtColor(np.array(shot), cv2.COLOR_RGB2BGR)
     b, g, r = cv2.split(img_bgr)
 
-    # Bokotra Follow Instagram : manga matanjaka (B ambony, R ambany)
     mask = ((b.astype(np.int16) - r.astype(np.int16)) > 55) & (b > 130) & (g < 140)
     mask_u8 = mask.astype(np.uint8) * 255
 
@@ -248,7 +281,7 @@ def hitady_bouton_follow_bleu_opencv(region):
     if not contours:
         return None
 
-    offset_x, offset_y, reg_w, reg_h = region
+    offset_x, offset_y, reg_w, _ = region
     best_box = None
     best_area = 0
 
@@ -404,8 +437,33 @@ def miandry_ao_amin_ny_profil(anarana_profil, duree_sec):
 
 
 # ==========================================
-# PR.SOCIAL : 15 MIN + TACHE INSTAGRAM
+# PR.SOCIAL + WATCHEARN
 # ==========================================
+
+def manokatra_url_ao_amin_ny_chrome(url, label):
+    log(label, f"Manokatra barre d'adresse -> {url}")
+    if os.path.exists(TEMPLATES["barre_url"]):
+        if not tsindrio_sary("barre_url", timeout=2.0, capturer_raha_tsy_hita=False):
+            pyautogui.hotkey("ctrl", "l")
+    else:
+        pyautogui.hotkey("ctrl", "l")
+
+    time.sleep(0.25)
+    pyautogui.hotkey("ctrl", "a")
+    time.sleep(0.1)
+
+    if copier_presse_papiers(url):
+        pyautogui.hotkey("ctrl", "v")
+        time.sleep(0.25)
+    else:
+        pyautogui.write(url, interval=0.012)
+        time.sleep(0.25)
+
+    pyautogui.press("escape")
+    time.sleep(0.1)
+    pyautogui.press("enter")
+    time.sleep(2.5)
+
 
 def manakatona_onglet_instagram_ctrl_w():
     """Manakatona ny onglet Instagram amin'ny Ctrl+W raha tena misy onglet Instagram."""
@@ -528,7 +586,10 @@ def tsindrio_bouton_skip_haingana():
 
 
 def misafidy_instagram_ary_manamarina():
-    resoudre_template_optionnel("instagram", ["instagarm.png", "instagram.jpg"])
+    resoudre_template_optionnel(
+        "instagram",
+        [(DOSSIER_PR_SOCIAL, "instagarm.png"), (DOSSIER_PR_SOCIAL, "instagram.jpg")],
+    )
 
     reg_insta = region_depuis_ratio(RATIO_RESEAUX_INSTA)
     if os.path.exists(TEMPLATES["verif_insta"]) and hitady_sary("verif_insta", timeout=0.3, region=reg_insta, interval=0.04) is not None:
@@ -550,7 +611,6 @@ def tsindrio_follow_instagram():
     reg_follow = region_depuis_ratio(RATIO_INSTA_FOLLOW_PRINCIPAL)
     cles_follow = ("follow", "follow_large", "follow_court")
 
-    # 1) Template matching mivantana (na lava na fohy)
     for cle in cles_follow:
         if os.path.exists(TEMPLATES.get(cle, "")):
             pos = hitady_sary(
@@ -566,7 +626,6 @@ def tsindrio_follow_instagram():
                 log("CLIC", f"'{cle}' @ ({pos[0]}, {pos[1]})")
                 return True
 
-    # 2) OpenCV multi-scale ho an'ny template Follow (mahatanty fiovan'ny sakany)
     for cle in cles_follow:
         if os.path.exists(TEMPLATES.get(cle, "")):
             pos = hitady_sary_multiscale_opencv(
@@ -581,7 +640,6 @@ def tsindrio_follow_instagram():
                 log("CLIC", f"'{cle}' (multi-scale) @ ({pos[0]}, {pos[1]})")
                 return True
 
-    # 3) Fallback OpenCV loko manga (na Follow lava tsy misy Message na Follow fohy misy Message)
     pos_bleu = hitady_bouton_follow_bleu_opencv(reg_follow)
     if pos_bleu is not None:
         pyautogui.click(pos_bleu)
@@ -697,16 +755,13 @@ def manao_boucle_tache_instagram(anarana_profil, date_fin_pr_social):
         if time.monotonic() >= date_fin_pr_social:
             break
 
-        # 1) Manindry 'commencer' aloha raha misy
         nitsindry_commencer = tsindrio_commencer_raha_misy(timeout=0.35, pause_apres=0.12)
 
-        # 2) Taorian'ny commencer (na raha efa misy), jereo raha misy tache_suivant / autre_tache
         if tsindrio_bouton_skip_haingana():
             skips = 0
             time.sleep(0.12)
             continue
 
-        # 3) Raha tsy misy skip, tsindrio ny lien/flèche vers_instagram
         pos_fleche = hitady_vers_instagram(reg_fleche, timeout=1.0 if nitsindry_commencer else 0.7)
 
         if pos_fleche is not None:
@@ -724,7 +779,6 @@ def manao_boucle_tache_instagram(anarana_profil, date_fin_pr_social):
                 if skips >= MAX_SKIPS_CONSECUTIFS:
                     break
         else:
-            # 4) Raha tsy hita ny lien/flèche, andramo verification aloha
             if verifier_tache_pr_social(anarana_profil, cycle, capturer_raha_tsy_hita=False):
                 skips = 0
                 continue
@@ -810,7 +864,69 @@ def mandeha_pr_social(anarana_profil, duree_sec):
     return True
 
 
-def executer_profil(anarana_profil, cle_profil, cle_verif, duree_profil_sec, duree_pr_social_sec):
+def tsindrio_connecter_google_watchearn(anarana_profil):
+    """Manindry ny bokotra SIGN IN WITH GOOGLE eo amin'ny pejy WatchEarn."""
+    resoudre_template_optionnel(
+        "connecter_google",
+        [
+            (DOSSIER_WATCHEARN, "connecter_google.png"),
+            (DOSSIER_PR_SOCIAL, "connecter_google.png"),
+            (DOSSIER_IMAGES, "connecter_google.png"),
+        ],
+    )
+
+    reg_google = region_depuis_ratio(RATIO_WATCHEARN_GOOGLE)
+
+    if os.path.exists(TEMPLATES.get("connecter_google", "")):
+        pos = hitady_sary(
+            "connecter_google",
+            timeout=2.5,
+            region=reg_google,
+            interval=0.06,
+            confiances=(0.90, 0.82, 0.74, 0.66, 0.58),
+        )
+        if pos is None:
+            pos = hitady_sary_multiscale_opencv(
+                "connecter_google",
+                region=reg_google,
+                scales=(0.78, 0.88, 0.96, 1.0, 1.08, 1.18),
+                threshold=0.58,
+                log_tag="DEBUG_WATCHEARN_GOOGLE",
+            )
+        if pos is not None:
+            pyautogui.click(pos)
+            log("CLIC", f"[{anarana_profil}] 'connecter_google' @ ({pos[0]}, {pos[1]})")
+            return True
+
+    # Fallback raha mbola tsy misy sary voarakitra : tsindrio eo amin'ny faritra SIGN IN WITH GOOGLE
+    if reg_google is not None:
+        cx = reg_google[0] + int(reg_google[2] * 0.45)
+        cy = reg_google[1] + int(reg_google[3] * 0.45)
+        pyautogui.click(cx, cy)
+        log("CLIC", f"[{anarana_profil}] 'connecter_google_fallback' @ ({cx}, {cy})")
+        return True
+
+    return False
+
+
+def mandeha_watchearn(anarana_profil, duree_sec):
+    """Miova URL mankany amin'ny watchearn rehefa tapitra ny pr.social."""
+    fanombohana = time.monotonic()
+    date_fin = fanombohana + duree_sec
+    log("WATCHEARN", f"[{anarana_profil}] Miova URL -> {URL_WATCHEARN} ({duree_sec}s)")
+    manokatra_url_ao_amin_ny_chrome(URL_WATCHEARN, "WATCHEARN")
+
+    tsindrio_connecter_google_watchearn(anarana_profil)
+
+    while time.monotonic() < date_fin:
+        sisa = date_fin - time.monotonic()
+        time.sleep(min(5.0, max(0.1, sisa)))
+
+    log("WATCHEARN", f"[{anarana_profil}] Tapitra ny fotoana tao amin'ny watchearn.")
+    return True
+
+
+def executer_profil(anarana_profil, cle_profil, cle_verif, duree_pr_social_sec, duree_watchearn_sec):
     if not sokafana_chrome():
         return False
 
@@ -825,14 +941,8 @@ def executer_profil(anarana_profil, cle_profil, cle_verif, duree_profil_sec, dur
         akatony_chrome()
         return False
 
-    fanombohana_profil = time.monotonic()
-
-    duree_pr = min(duree_pr_social_sec, duree_profil_sec)
-    mandeha_pr_social(anarana_profil, duree_pr)
-
-    sisa_profil = duree_profil_sec - (time.monotonic() - fanombohana_profil)
-    if sisa_profil > 0:
-        miandry_ao_amin_ny_profil(anarana_profil, sisa_profil)
+    mandeha_pr_social(anarana_profil, duree_pr_social_sec)
+    mandeha_watchearn(anarana_profil, duree_watchearn_sec)
 
     akatony_chrome()
     return True
@@ -850,8 +960,8 @@ def main():
         anarana_profil="profil_sarobidy",
         cle_profil="profil_sarobidy",
         cle_verif="verif_sarobidy",
-        duree_profil_sec=DUREE_PROFIL_SEC,
         duree_pr_social_sec=DUREE_PR_SOCIAL_SEC,
+        duree_watchearn_sec=DUREE_WATCHEARN_SEC,
     )
     if not ok_sarobidy:
         return
@@ -864,8 +974,8 @@ def main():
         anarana_profil="profil_kanto",
         cle_profil="profil_kanto",
         cle_verif="verif_kanto",
-        duree_profil_sec=DUREE_PROFIL_SEC,
         duree_pr_social_sec=DUREE_PR_SOCIAL_SEC,
+        duree_watchearn_sec=DUREE_WATCHEARN_SEC,
     )
 
 
