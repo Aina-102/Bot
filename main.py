@@ -4,7 +4,7 @@ import time
 import pyautogui
 
 # ==========================================
-# CONFIGURATION (DEPART 0 - ETAPE 1 + 2)
+# CONFIGURATION (DEPART 0 - ETAPE 1..16)
 # ==========================================
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -15,14 +15,18 @@ DOSSIER_CAPTURES = os.path.join(BASE_DIR, "captures")
 
 URL_PR_SOCIAL = "https://pr.social/tasks"
 
-# Fitsapana : 1 minitra isaky ny profil (avy eo ovaina 30 * 60 rehefa vonona)
+# Faharetana : 15 minitra isaky ny profil (Sarobidy avy eo Kanto)
+MODE_TEST = False
 DUREE_TEST_SEC = 60
-DUREE_PRODUCTION_SEC = 30 * 60
-DUREE_PROFIL_SEC = DUREE_TEST_SEC
+DUREE_PROFIL_PROD_SEC = 15 * 60
+DUREE_PROFIL_SEC = DUREE_TEST_SEC if MODE_TEST else DUREE_PROFIL_PROD_SEC
 
-# Fotoana ho an'ny pr.social ao anatin'ny profil (15 minitra amin'ny production)
+# Fotoana ho an'ny pr.social ao anatin'ny profil (15 minitra feno)
 DUREE_PR_SOCIAL_PROD_SEC = 15 * 60
 DUREE_PR_SOCIAL_SEC = min(DUREE_PR_SOCIAL_PROD_SEC, DUREE_PROFIL_SEC)
+
+MAX_CYCLES_PR_SOCIAL = 200
+MAX_SKIPS_CONSECUTIFS = 20
 
 CHEMINS_CHROME_WINDOWS = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -42,10 +46,15 @@ TEMPLATES = {
     "premier_lien": os.path.join(DOSSIER_PR_SOCIAL, "premier_lien.png"),
     "verif_pr_social": os.path.join(DOSSIER_PR_SOCIAL, "verif_pr_social.png"),
     "instagram": os.path.join(DOSSIER_PR_SOCIAL, "instagram.png"),
+    "commencer": os.path.join(DOSSIER_PR_SOCIAL, "commencer.png"),
     "vers_instagram": os.path.join(DOSSIER_PR_SOCIAL, "vers_instagram.png"),
     "follow": os.path.join(DOSSIER_PR_SOCIAL, "follow.png"),
+    "deja_suivre": os.path.join(DOSSIER_PR_SOCIAL, "deja_suivre.png"),
+    "verification": os.path.join(DOSSIER_PR_SOCIAL, "verification.png"),
     "verif_insta": os.path.join(DOSSIER_PR_SOCIAL, "verif_insta.png"),
     "return_pr": os.path.join(DOSSIER_PR_SOCIAL, "return_pr.png"),
+    "verif_onglet_insta": os.path.join(DOSSIER_PR_SOCIAL, "verif_onglet_insta.png"),
+    "x": os.path.join(DOSSIER_PR_SOCIAL, "x.png"),
     "tache_suivant": os.path.join(DOSSIER_PR_SOCIAL, "tache_suivant.png"),
     "autre_tache": os.path.join(DOSSIER_PR_SOCIAL, "autre_tache.png"),
 }
@@ -75,18 +84,29 @@ def sauvegarder_ecran(antony):
         log("CAPTURE", f"Tsy nahomby ny capture : {exc}")
 
 
+def resoudre_template_optionnel(cle, anarana_hafa):
+    if os.path.exists(TEMPLATES.get(cle, "")):
+        return True
+    for anarana in anarana_hafa:
+        secours = os.path.join(DOSSIER_PR_SOCIAL, anarana)
+        if os.path.exists(secours):
+            TEMPLATES[cle] = secours
+            return True
+    return False
+
+
 # ==========================================
 # FIKAROHANA SARY & VERIFICATION
 # ==========================================
 
-def hitady_sary(cle, timeout=6.0, region=None):
+def hitady_sary(cle, timeout=6.0, region=None, interval=0.15, confiances=CONFIANCES):
     lalan_sary = TEMPLATES.get(cle)
     if not lalan_sary or not os.path.exists(lalan_sary):
         return None
 
     fanombohana = time.monotonic()
     while (time.monotonic() - fanombohana) < timeout:
-        for conf in CONFIANCES:
+        for conf in confiances:
             try:
                 pos = pyautogui.locateCenterOnScreen(
                     lalan_sary,
@@ -107,20 +127,31 @@ def hitady_sary(cle, timeout=6.0, region=None):
                     return None
             except Exception:
                 return None
-        time.sleep(0.15)
+        time.sleep(interval)
     return None
 
 
-def tsindrio_sary(cle, timeout=6.0, region=None, capturer_raha_tsy_hita=True):
-    pos = hitady_sary(cle, timeout=timeout, region=region)
+def tsindrio_sary(
+    cle,
+    timeout=6.0,
+    region=None,
+    capturer_raha_tsy_hita=True,
+    duree_deplacement=0.15,
+    pause_apres=0.0,
+    interval=0.15,
+    confiances=CONFIANCES,
+):
+    pos = hitady_sary(cle, timeout=timeout, region=region, interval=interval, confiances=confiances)
     if pos is None:
         log("MISS", f"Tsy hita ny sary '{cle}' ({TEMPLATES.get(cle)})")
         if capturer_raha_tsy_hita:
             sauvegarder_ecran(f"miss_{cle}")
         return False
-    pyautogui.moveTo(pos[0], pos[1], duration=0.15)
+    pyautogui.moveTo(pos[0], pos[1], duration=duree_deplacement)
     pyautogui.click(pos)
     log("CLIC", f"'{cle}' @ ({pos[0]}, {pos[1]})")
+    if pause_apres > 0:
+        time.sleep(pause_apres)
     return True
 
 
@@ -137,7 +168,7 @@ def verifier_profil_tafiditra(cle_profil, cle_verif):
 
     pos_encore_selecteur = hitady_sary(cle_profil, timeout=1.5)
     if pos_encore_selecteur is None:
-        log("VERIF_PARTIEL", f"Tsy hita intsony ny bokotra fidirana '{cle_profil}' (tsy misy verif_* ka araho maso).")
+        log("VERIF_PARTIEL", f"Tsy hita intsony ny bokotra fidirana '{cle_profil}'.")
         return True
 
     log("VERIF_FAIL", f"Mbola eo amin'ny pejy fisafidianana profil '{cle_profil}'.")
@@ -163,6 +194,22 @@ def verifier_pr_social_tafiditra(tentatives=2):
 
     log("VERIF_PARTIEL", "Tsy misy 'verif_pr_social.png' -> miandry kely dia manohy.")
     return True
+
+
+def verifier_bouton_instagram_voatsindry(timeout=4.0):
+    """Manamarina fa nivadika ho verif_insta.png ny bokotra Instagram taorian'ny tsindry."""
+    if not os.path.exists(TEMPLATES["verif_insta"]):
+        log("VERIF_PARTIEL", "Tsy misy 'verif_insta.png' -> tsy afaka manamarina fiovana lokon'ny bouton.")
+        return True
+
+    pos = hitady_sary("verif_insta", timeout=timeout)
+    if pos is not None:
+        log("VERIF_OK", f"Voamarina fa voatsindry ny Instagram (verif_insta @ {pos}).")
+        return True
+
+    log("VERIF_FAIL", "Tsy nivadika ho 'verif_insta.png' ny bokotra Instagram.")
+    sauvegarder_ecran("verif_fail_insta")
+    return False
 
 
 # ==========================================
@@ -210,11 +257,229 @@ def miandry_ao_amin_ny_profil(anarana_profil, duree_sec):
 
 
 # ==========================================
-# PR.SOCIAL : 15 MIN VOALOHANY
+# PR.SOCIAL : 15 MIN + TACHE INSTAGRAM
 # ==========================================
+
+def manakatona_onglet_instagram_ctrl_w():
+    """Manakatona ny onglet Instagram amin'ny Ctrl+W (miverina ho auto ao amin'ny pr.social)."""
+    pyautogui.hotkey("ctrl", "w")
+    log("ONGLET_INSTA", "Ctrl+W nalefa hanakatonana ny onglet Instagram.")
+    time.sleep(0.9)
+
+    if not os.path.exists(TEMPLATES["verif_onglet_insta"]):
+        return True
+
+    largeur_ecran, _ = pyautogui.size()
+    region_barre_onglets = (0, 0, max(200, largeur_ecran - 80), 90)
+    if hitady_sary("verif_onglet_insta", timeout=1.0, region=region_barre_onglets) is None:
+        log("VERIF_OK", "Voafafa ny onglet Instagram ary niverina ho actif ny pr.social.")
+        return True
+
+    pos_onglet = hitady_sary("verif_onglet_insta", timeout=1.0, region=region_barre_onglets)
+    if pos_onglet is not None:
+        pyautogui.moveTo(pos_onglet[0], pos_onglet[1], duration=0.06)
+        pyautogui.click(pos_onglet)
+        time.sleep(0.3)
+        pyautogui.hotkey("ctrl", "w")
+        log("ONGLET_INSTA", "Ctrl+W fanindroany taorian'ny focus onglet Instagram.")
+        time.sleep(0.8)
+
+    if hitady_sary("verif_onglet_insta", timeout=1.0, region=region_barre_onglets) is None:
+        return True
+
+    log("VERIF_FAIL", "Mbola hita 'verif_onglet_insta' taorian'ny Ctrl+W.")
+    sauvegarder_ecran("verif_fail_onglet_insta")
+    return False
+
+
+def verifier_tache_pr_social(anarana_profil, cycle):
+    """Manindry verification.png ao amin'ny pr.social mba hanamarinana ny tâche (tsy manindry fleche)."""
+    time.sleep(0.8)
+    if not os.path.exists(TEMPLATES["verification"]):
+        log("VERIF_PARTIEL", f"[{anarana_profil}] Tsy misy 'verification.png' -> skipped verification.")
+        return True
+
+    if tsindrio_sary(
+        "verification",
+        timeout=5.0,
+        capturer_raha_tsy_hita=True,
+        duree_deplacement=0.08,
+        pause_apres=1.2,
+        confiances=(0.90, 0.84, 0.78, 0.72),
+    ):
+        log("VERIF_OK", f"[{anarana_profil}] Voamarina ny tâche (verification.png, cycle {cycle}).")
+        return True
+
+    log("VERIF_FAIL", f"[{anarana_profil}] Tsy hita 'verification.png' -> skip haingana.")
+    tsindrio_bouton_skip_haingana()
+    return False
+
+
+def tsindrio_commencer_raha_misy(timeout=3.0, pause_apres=1.2):
+    """Mijery raha misy ny bouton commencer.png dia manindry azy."""
+    if not os.path.exists(TEMPLATES["commencer"]):
+        return False
+    pos = hitady_sary("commencer", timeout=timeout, interval=0.1)
+    if pos is None:
+        return False
+    pyautogui.moveTo(pos[0], pos[1], duration=0.08)
+    pyautogui.click(pos)
+    log("CLIC", f"'commencer' @ ({pos[0]}, {pos[1]})")
+    if pause_apres > 0:
+        time.sleep(pause_apres)
+    return True
+
+
+def tsindrio_bouton_skip_haingana():
+    """Manindry haingana ny tache_suivant na autre_tache."""
+    if os.path.exists(TEMPLATES["tache_suivant"]):
+        if tsindrio_sary(
+            "tache_suivant",
+            timeout=1.2,
+            capturer_raha_tsy_hita=False,
+            duree_deplacement=0.03,
+            pause_apres=0.02,
+            interval=0.07,
+        ):
+            return True
+    if os.path.exists(TEMPLATES["autre_tache"]):
+        if tsindrio_sary(
+            "autre_tache",
+            timeout=1.2,
+            capturer_raha_tsy_hita=False,
+            duree_deplacement=0.03,
+            pause_apres=0.02,
+            interval=0.07,
+        ):
+            return True
+    return False
+
+
+def misafidy_instagram_ary_manamarina():
+    resoudre_template_optionnel("instagram", ["instagarm.png", "instagram.jpg"])
+
+    if os.path.exists(TEMPLATES["verif_insta"]) and hitady_sary("verif_insta", timeout=1.0) is not None:
+        log("INSTA", "Efa ao amin'ny toetry ny verif_insta.png ny bokotra Instagram.")
+        return True
+
+    if not tsindrio_sary("instagram", timeout=5.0, capturer_raha_tsy_hita=True):
+        return False
+
+    time.sleep(0.8)
+    if verifier_bouton_instagram_voatsindry(timeout=4.0):
+        return True
+
+    log("INSTA", "Manandrana manindry 'instagram' indray mba hampivadika ho verif_insta...")
+    if tsindrio_sary("instagram", timeout=3.0, capturer_raha_tsy_hita=False):
+        time.sleep(0.8)
+        if verifier_bouton_instagram_voatsindry(timeout=4.0):
+            return True
+
+    return False
+
+
+def traiter_action_instagram(anarana_profil, cycle, mode_label):
+    """Mijery deja_suivre na follow -> Ctrl+W -> verifier_tache_pr_social (verification.png)."""
+    time.sleep(2.5)
+
+    if os.path.exists(TEMPLATES["deja_suivre"]) and hitady_sary(
+        "deja_suivre",
+        timeout=2.5,
+        interval=0.1,
+        confiances=(0.90, 0.82, 0.72),
+    ) is not None:
+        log("DEJA_SUIVRE", f"[{anarana_profil}] Efa deja suivre (Following) -> Ctrl+W + verification.")
+        manakatona_onglet_instagram_ctrl_w()
+        verifier_tache_pr_social(anarana_profil, cycle)
+        return "deja_suivre"
+
+    if tsindrio_sary("follow", timeout=6.0, capturer_raha_tsy_hita=False):
+        time.sleep(1.5)
+        manakatona_onglet_instagram_ctrl_w()
+        verif_ok = verifier_tache_pr_social(anarana_profil, cycle)
+        log("COMPLETED", f"[{anarana_profil}] Tâche Instagram vita ({mode_label}, cycle {cycle}, verif={verif_ok}).")
+        return "followed"
+
+    log("MISS", f"[{anarana_profil}] Tsy hita 'follow.png' -> Ctrl+W miverina ao amin'ny pr.social.")
+    manakatona_onglet_instagram_ctrl_w()
+    return "miss"
+
+
+def manao_boucle_tache_instagram(anarana_profil, date_fin_pr_social):
+    validees = 0
+    skips = 0
+
+    for cycle in range(1, MAX_CYCLES_PR_SOCIAL + 1):
+        if time.monotonic() >= date_fin_pr_social:
+            break
+
+        if not verifier_pr_social_tafiditra(tentatives=1):
+            log("PR_SOCIAL", "Tsy ao amin'ny pr.social intsony -> mijanona ny boucle.")
+            break
+
+        if not misafidy_instagram_ary_manamarina():
+            tsindrio_bouton_skip_haingana()
+            skips += 1
+            if skips >= MAX_SKIPS_CONSECUTIFS:
+                log("PR_SOCIAL", "Be loatra ny skips -> ajanona ny boucle Instagram.")
+                break
+            time.sleep(0.5)
+            continue
+
+        if time.monotonic() >= date_fin_pr_social:
+            break
+
+        tsindrio_commencer_raha_misy(timeout=2.0, pause_apres=0.8)
+
+        # Cas 1 : misy vers_instagram.png
+        if hitady_sary("vers_instagram", timeout=3.0, interval=0.1) is not None:
+            if not tsindrio_sary("vers_instagram", timeout=1.5, capturer_raha_tsy_hita=False, duree_deplacement=0.08):
+                skips += 1
+                continue
+
+            etat = traiter_action_instagram(anarana_profil, cycle, "cas 1")
+            if etat == "followed":
+                skips = 0
+                validees += 1
+            elif etat == "deja_suivre":
+                skips = 0
+            else:
+                skips += 1
+                if skips >= MAX_SKIPS_CONSECUTIFS:
+                    break
+        else:
+            # Cas 2 : tsy hita vers_instagram.png -> tache_suivant / autre_tache haingana, dia mijery commencer indray
+            log("CAS_2", f"[{anarana_profil}] Tsy hita 'vers_instagram.png' -> skip haingana.")
+            nitsindry_suivant = tsindrio_bouton_skip_haingana()
+
+            if nitsindry_suivant:
+                time.sleep(0.45)
+                tsindrio_commencer_raha_misy(timeout=2.0, pause_apres=0.6)
+                if hitady_sary("vers_instagram", timeout=2.5, interval=0.1) is not None:
+                    if tsindrio_sary("vers_instagram", timeout=1.5, capturer_raha_tsy_hita=False, duree_deplacement=0.08):
+                        etat = traiter_action_instagram(anarana_profil, cycle, "cas 2")
+                        if etat == "followed":
+                            skips = 0
+                            validees += 1
+                            continue
+                        if etat == "deja_suivre":
+                            skips = 0
+                            continue
+                skips = 0
+            else:
+                skips += 1
+                if skips >= MAX_SKIPS_CONSECUTIFS:
+                    break
+
+        time.sleep(0.4)
+
+    log("PR_SOCIAL", f"[{anarana_profil}] Vita ny boucle Instagram (ok={validees}).")
+    return validees
+
 
 def mandeha_pr_social(anarana_profil, duree_sec):
     fanombohana = time.monotonic()
+    date_fin = fanombohana + duree_sec
     log("PR_SOCIAL", f"[{anarana_profil}] Manokatra barre d'adresse -> {URL_PR_SOCIAL}")
 
     if os.path.exists(TEMPLATES["barre_url"]):
@@ -228,11 +493,9 @@ def mandeha_pr_social(anarana_profil, duree_sec):
     pyautogui.write(URL_PR_SOCIAL, interval=0.02)
     time.sleep(0.8)
 
-    # Cas 1 : efa tafiditra mivantana ao amin'ny pr.social
     if os.path.exists(TEMPLATES["verif_pr_social"]) and hitady_sary("verif_pr_social", timeout=1.5) is not None:
         log("PR_SOCIAL", "Cas 1 : efa tafiditra mivantana ao amin'ny pr.social.")
     else:
-        # Cas 2 : tsindrina ny premier_lien.png (resultat/suggestion voalohany)
         pyautogui.press("escape")
         time.sleep(0.2)
         if os.path.exists(TEMPLATES["premier_lien"]):
@@ -253,11 +516,7 @@ def mandeha_pr_social(anarana_profil, duree_sec):
         return False
 
     log("PR_SOCIAL", f"[{anarana_profil}] Miasa ao amin'ny pr.social mandritra ny {duree_sec}s...")
-    while True:
-        sisa = duree_sec - (time.monotonic() - fanombohana)
-        if sisa <= 0:
-            break
-        time.sleep(min(5.0, sisa))
+    manao_boucle_tache_instagram(anarana_profil, date_fin)
 
     log("PR_SOCIAL", f"[{anarana_profil}] Tapitra ny fotoana tao amin'ny pr.social.")
     return True
@@ -280,11 +539,9 @@ def executer_profil(anarana_profil, cle_profil, cle_verif, duree_profil_sec, dur
 
     fanombohana_profil = time.monotonic()
 
-    # 1. 15 minitra voalohany : pr.social
     duree_pr = min(duree_pr_social_sec, duree_profil_sec)
     mandeha_pr_social(anarana_profil, duree_pr)
 
-    # 2. Fotoana sisa ao anatin'ny profil (hatramin'ny 30 min)
     sisa_profil = duree_profil_sec - (time.monotonic() - fanombohana_profil)
     if sisa_profil > 0:
         miandry_ao_amin_ny_profil(anarana_profil, sisa_profil)
@@ -301,7 +558,6 @@ def main():
         log("INIT", f"Tsy hita ny {TEMPLATES['profil_kanto']}")
         return
 
-    # 1. Profil voalohany : Sarobidy
     ok_sarobidy = executer_profil(
         anarana_profil="profil_sarobidy",
         cle_profil="profil_sarobidy",
@@ -312,7 +568,6 @@ def main():
     if not ok_sarobidy:
         return
 
-    # 2. Profil faharoa : Kanto
     executer_profil(
         anarana_profil="profil_kanto",
         cle_profil="profil_kanto",
