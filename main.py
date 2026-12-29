@@ -3,13 +3,23 @@ import subprocess
 import time
 import pyautogui
 
+try:
+    import cv2
+    import numpy as np
+except Exception:
+    cv2 = None
+    np = None
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DOSSIER_IMAGES = os.path.join(BASE_DIR, "images")
 DOSSIER_LOGIN_CHROME = os.path.join(DOSSIER_IMAGES, "login_chrome")
 DOSSIER_PR_SOCIAL = os.path.join(DOSSIER_IMAGES, "pr.social")
+DOSSIER_WATCHEARN = os.path.join(DOSSIER_IMAGES, "watchearn")
 
 URL_PR_SOCIAL = "https://pr.social/tasks"
-DUREE_BOUCLE_SEC = 15 * 60
+URL_WATCHEARN = "https://watchearn.vip/watch/"
+DUREE_BOUCLE_SEC = 30
+DUREE_WATCHEARN_SEC = 15 * 60
 
 CHEMINS_CHROME_WINDOWS = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -20,6 +30,7 @@ TEMPLATES = {
     "chrome_icone": os.path.join(DOSSIER_LOGIN_CHROME, "chrome_icone.png"),
     "profil_sarobidy": os.path.join(DOSSIER_LOGIN_CHROME, "profil_sarobidy.png"),
     "verif_sarobidy": os.path.join(DOSSIER_LOGIN_CHROME, "verif_sarobidy.png"),
+    "connecter_google": os.path.join(DOSSIER_LOGIN_CHROME, "connecter_google.png"),
     "barre_url": os.path.join(DOSSIER_PR_SOCIAL, "barre_url.png"),
     "premier_lien": os.path.join(DOSSIER_PR_SOCIAL, "premier_lien.png"),
     "verif_pr_social": os.path.join(DOSSIER_PR_SOCIAL, "verif_pr_social.png"),
@@ -32,6 +43,17 @@ TEMPLATES = {
     "verification": os.path.join(DOSSIER_PR_SOCIAL, "verification.png"),
     "tache_suivant": os.path.join(DOSSIER_PR_SOCIAL, "tache_suivant.png"),
     "autre_tache": os.path.join(DOSSIER_PR_SOCIAL, "autre_tache.png"),
+    "start": os.path.join(DOSSIER_WATCHEARN, "start.png"),
+    "copy": os.path.join(DOSSIER_WATCHEARN, "copy.png"),
+    "open_youtube": os.path.join(DOSSIER_WATCHEARN, "open_youtube.png"),
+    "barre_recherche_youtube": os.path.join(DOSSIER_WATCHEARN, "recherche.png"),
+    "abonner": os.path.join(DOSSIER_WATCHEARN, "abonner.png"),
+    "fin_abonner": os.path.join(DOSSIER_WATCHEARN, "fin_abonner.png"),
+    "annuler": os.path.join(DOSSIER_WATCHEARN, "annuler.png"),
+    "check": os.path.join(DOSSIER_WATCHEARN, "check.png"),
+    "verif_check": os.path.join(DOSSIER_WATCHEARN, "verif_check.png"),
+    "open_video": os.path.join(DOSSIER_WATCHEARN, "open_video.png"),
+    "play": os.path.join(DOSSIER_WATCHEARN, "play.png"),
 }
 
 CONFIANCES = (0.94, 0.90, 0.86)
@@ -40,6 +62,11 @@ CONFIANCES_FLECHE = (0.94, 0.90, 0.85)
 CONFIANCES_FOLLOW = (0.92, 0.88, 0.82)
 CONFIANCES_VERIF = (0.92, 0.88, 0.84)
 CONFIANCES_SKIP = (0.92, 0.88, 0.84)
+CONFIANCES_GOOGLE = (0.94, 0.90, 0.86, 0.82)
+CONFIANCES_START = (0.94, 0.90, 0.86, 0.82)
+CONFIANCES_WATCH = (0.94, 0.90, 0.86, 0.82)
+CONFIANCES_ABONNER = (0.92, 0.86, 0.80, 0.74, 0.68)
+CONFIANCES_ANNULER = (0.94, 0.90, 0.85, 0.80, 0.74)
 
 pyautogui.FAILSAFE = True
 pyautogui.PAUSE = 0.05
@@ -57,6 +84,33 @@ def resoudre_template_instagram():
         secours = os.path.join(DOSSIER_PR_SOCIAL, anarana)
         if os.path.exists(secours):
             TEMPLATES["instagram"] = secours
+            return True
+    return False
+
+
+def resoudre_template_recherche_youtube():
+    for anarana in ("recherche.png", "barre_recherche_youtube.png"):
+        lalana = os.path.join(DOSSIER_WATCHEARN, anarana)
+        if os.path.exists(lalana):
+            TEMPLATES["barre_recherche_youtube"] = lalana
+            return True
+    return False
+
+
+def resoudre_template_abonner():
+    for anarana in ("abonner", "abonner.png", "abonner.png.png", "abonner.jpg"):
+        lalana = os.path.join(DOSSIER_WATCHEARN, anarana)
+        if os.path.exists(lalana):
+            TEMPLATES["abonner"] = lalana
+            return True
+    return False
+
+
+def resoudre_template_annuler():
+    for anarana in ("annuler", "annuler.png", "annuler.png.png", "annuler.jpg"):
+        lalana = os.path.join(DOSSIER_WATCHEARN, anarana)
+        if os.path.exists(lalana):
+            TEMPLATES["annuler"] = lalana
             return True
     return False
 
@@ -83,7 +137,41 @@ def copier_presse_papiers(texte):
     return False
 
 
-def hitady_sary(cle, timeout=3.0, confiances=CONFIANCES, grayscale=False):
+def hitady_sary_multi_echelle(lalan_sary, seuil=0.72):
+    if cv2 is None or np is None or not os.path.exists(lalan_sary):
+        return None
+    try:
+        capture = pyautogui.screenshot()
+        ecran = cv2.cvtColor(np.array(capture), cv2.COLOR_RGB2GRAY)
+        tpl = cv2.imread(lalan_sary, cv2.IMREAD_GRAYSCALE)
+        if tpl is None:
+            return None
+
+        h_t, w_t = tpl.shape
+        meilleur_val = -1.0
+        meilleur_pos = None
+
+        for echelle in (0.85, 0.90, 0.95, 1.0, 1.05, 1.10, 1.15):
+            w_r = int(w_t * echelle)
+            h_r = int(h_t * echelle)
+            if w_r < 10 or h_r < 10 or w_r > ecran.shape[1] or h_r > ecran.shape[0]:
+                continue
+            tpl_r = cv2.resize(tpl, (w_r, h_r), interpolation=cv2.INTER_AREA)
+            res = cv2.matchTemplate(ecran, tpl_r, cv2.TM_CCOEFF_NORMED)
+            _, max_val, _, max_loc = cv2.minMaxLoc(res)
+            if max_val > meilleur_val:
+                meilleur_val = max_val
+                meilleur_pos = (max_loc[0] + w_r // 2, max_loc[1] + h_r // 2)
+
+        if meilleur_pos is not None and meilleur_val >= seuil:
+            log("OPENCV", f"Match '{os.path.basename(lalan_sary)}' score={meilleur_val:.2f} @ {meilleur_pos}")
+            return meilleur_pos
+    except Exception:
+        return None
+    return None
+
+
+def hitady_sary(cle, timeout=3.0, confiances=CONFIANCES, grayscale=False, premier_haut=False):
     lalan_sary = TEMPLATES.get(cle)
     if not lalan_sary or not os.path.exists(lalan_sary):
         return None
@@ -92,13 +180,20 @@ def hitady_sary(cle, timeout=3.0, confiances=CONFIANCES, grayscale=False):
     while (time.monotonic() - fanombohana) < timeout:
         for conf in confiances:
             try:
-                pos = pyautogui.locateCenterOnScreen(
-                    lalan_sary,
-                    confidence=conf,
-                    grayscale=grayscale,
-                )
-                if pos is not None:
-                    return pos
+                if premier_haut:
+                    boxes = list(pyautogui.locateAllOnScreen(lalan_sary, confidence=conf, grayscale=grayscale))
+                    if boxes:
+                        box = min(boxes, key=lambda b: b.top)
+                        center = pyautogui.center(box)
+                        return (int(center.x), int(center.y))
+                else:
+                    pos = pyautogui.locateCenterOnScreen(
+                        lalan_sary,
+                        confidence=conf,
+                        grayscale=grayscale,
+                    )
+                    if pos is not None:
+                        return pos
             except pyautogui.ImageNotFoundException:
                 pass
             except TypeError:
@@ -111,11 +206,18 @@ def hitady_sary(cle, timeout=3.0, confiances=CONFIANCES, grayscale=False):
             except Exception:
                 return None
         time.sleep(0.15)
-    return None
+
+    return hitady_sary_multi_echelle(lalan_sary, seuil=0.72)
 
 
-def tsindrio_sary(cle, timeout=3.0, pause_apres=0.3, confiances=CONFIANCES, grayscale=False):
-    pos = hitady_sary(cle, timeout=timeout, confiances=confiances, grayscale=grayscale)
+def tsindrio_sary(cle, timeout=3.0, pause_apres=0.3, confiances=CONFIANCES, grayscale=False, premier_haut=False):
+    pos = hitady_sary(
+        cle,
+        timeout=timeout,
+        confiances=confiances,
+        grayscale=grayscale,
+        premier_haut=premier_haut,
+    )
     if pos is None:
         log("MISS", f"Tsy hita '{cle}' ({TEMPLATES.get(cle)})")
         return False
@@ -153,8 +255,8 @@ def misafidy_profil_sarobidy():
     return True
 
 
-def miditra_pr_social():
-    log("PR_SOCIAL", f"Manokatra {URL_PR_SOCIAL}...")
+def miditra_url(url, verif_cle=None, allow_premier_lien=False):
+    log("NAV", f"Manokatra {url}...")
     if os.path.exists(TEMPLATES["barre_url"]):
         if not tsindrio_sary("barre_url", timeout=2.0, pause_apres=0.2, grayscale=True):
             pyautogui.hotkey("ctrl", "l")
@@ -164,30 +266,39 @@ def miditra_pr_social():
     time.sleep(0.25)
     pyautogui.hotkey("ctrl", "a")
     time.sleep(0.1)
-    if copier_presse_papiers(URL_PR_SOCIAL):
+    if copier_presse_papiers(url):
         pyautogui.hotkey("ctrl", "v")
     else:
-        pyautogui.write(URL_PR_SOCIAL, interval=0.015)
+        pyautogui.write(url, interval=0.015)
     time.sleep(0.5)
 
-    if os.path.exists(TEMPLATES["verif_pr_social"]) and hitady_sary("verif_pr_social", timeout=1.2, grayscale=True) is not None:
-        log("PR_SOCIAL", "Efa tafiditra ao amin'ny pr.social.")
-        return True
+    if verif_cle and os.path.exists(TEMPLATES.get(verif_cle, "")):
+        if hitady_sary(verif_cle, timeout=1.2, grayscale=True) is not None:
+            log("NAV", f"Efa tafiditra ({verif_cle}).")
+            return True
 
     pyautogui.press("escape")
     time.sleep(0.15)
-    if os.path.exists(TEMPLATES["premier_lien"]) and tsindrio_sary("premier_lien", timeout=2.5, pause_apres=2.0, grayscale=True):
-        pass
+    if allow_premier_lien and os.path.exists(TEMPLATES["premier_lien"]):
+        if tsindrio_sary("premier_lien", timeout=2.5, pause_apres=2.0, grayscale=True):
+            pass
+        else:
+            pyautogui.press("enter")
+            time.sleep(2.5)
     else:
         pyautogui.press("enter")
         time.sleep(2.5)
 
-    if os.path.exists(TEMPLATES["verif_pr_social"]):
-        ok = hitady_sary("verif_pr_social", timeout=5.0, grayscale=True) is not None
-        log("PR_SOCIAL", f"Verif pr.social = {ok}")
+    if verif_cle and os.path.exists(TEMPLATES.get(verif_cle, "")):
+        ok = hitady_sary(verif_cle, timeout=5.0, grayscale=True) is not None
+        log("NAV", f"Verif {verif_cle} = {ok}")
         return ok
 
     return True
+
+
+def miditra_pr_social():
+    return miditra_url(URL_PR_SOCIAL, verif_cle="verif_pr_social", allow_premier_lien=True)
 
 
 def manindry_instagram():
@@ -228,10 +339,23 @@ def manao_follow_instagram():
     return False
 
 
-def manakatona_onglet_instagram_ctrl_w():
+def manakatona_onglet_ctrl_w(hafatra="Ctrl+W nalefa."):
     pyautogui.hotkey("ctrl", "w")
-    log("ONGLET_INSTA", "Ctrl+W nalefa tao amin'ny onglet Instagram -> miverina hoazy ao amin'ny pr.social.")
+    log("ONGLET", hafatra)
     time.sleep(1.2)
+
+
+def manakatona_modal_instruction_watchearn():
+    resoudre_template_annuler()
+    if not os.path.exists(TEMPLATES["annuler"]):
+        return False
+    return tsindrio_sary(
+        "annuler",
+        timeout=5.0,
+        pause_apres=0.8,
+        confiances=CONFIANCES_ANNULER,
+        grayscale=True,
+    )
 
 
 def manindry_verification():
@@ -255,12 +379,11 @@ def manindry_tache_suivant_na_autre_tache():
     return False
 
 
-def boucle_15_min_instagram():
+def boucle_pr_social_30s():
     date_fin = time.monotonic() + DUREE_BOUCLE_SEC
-    log("BOUCLE", f"Manomboka ny boucle Instagram (scan écran complet) mandritra ny {DUREE_BOUCLE_SEC}s.")
+    log("BOUCLE", f"Manomboka ny boucle Instagram ao amin'ny pr.social mandritra ny {DUREE_BOUCLE_SEC}s (30s).")
 
     while time.monotonic() < date_fin:
-        # Raha efa misy tâche en cours eo amin'ny écran dia manandrana vers_instagram aloha
         pos_fleche = hitady_sary(
             "vers_instagram",
             timeout=1.2,
@@ -270,7 +393,10 @@ def boucle_15_min_instagram():
 
         if pos_fleche is None:
             if not mijery_sy_manindry_commencer(date_fin, timeout=2.0):
-                if os.path.exists(TEMPLATES["verification"]) and hitady_sary("verification", timeout=0.8, confiances=CONFIANCES_VERIF, grayscale=False) is not None:
+                if (
+                    os.path.exists(TEMPLATES["verification"])
+                    and hitady_sary("verification", timeout=0.8, confiances=CONFIANCES_VERIF, grayscale=False) is not None
+                ):
                     manindry_verification()
                 else:
                     manindry_tache_suivant_na_autre_tache()
@@ -285,18 +411,199 @@ def boucle_15_min_instagram():
             )
 
         if pos_fleche is not None:
-            # Cas 1 : vers_instagram -> follow -> Ctrl+W -> verification
             pyautogui.click(pos_fleche)
             log("CLIC", f"'vers_instagram' @ ({pos_fleche[0]}, {pos_fleche[1]})")
             manao_follow_instagram()
-            manakatona_onglet_instagram_ctrl_w()
+            manakatona_onglet_ctrl_w("Ctrl+W nalefa tao amin'ny Instagram -> miverina ao amin'ny pr.social.")
             manindry_verification()
         else:
-            # Cas 2 : tsy hita vers_instagram -> tache_suivant / autre_tache
             log("CAS_2", "Tsy hita 'vers_instagram' -> mitady 'tache_suivant' / 'autre_tache'...")
             manindry_tache_suivant_na_autre_tache()
 
-    log("BOUCLE", "Tapitra ny 15 minitra.")
+    log("BOUCLE", "Tapitra ny 30 segondra tao amin'ny pr.social.")
+
+
+def miditra_watchearn_ary_manomboka():
+    miditra_url(URL_WATCHEARN, verif_cle=None, allow_premier_lien=False)
+    time.sleep(2.5)
+
+    if os.path.exists(TEMPLATES["connecter_google"]):
+        pos_google = hitady_sary(
+            "connecter_google",
+            timeout=4.0,
+            confiances=CONFIANCES_GOOGLE,
+            grayscale=False,
+        )
+        if pos_google is not None:
+            pyautogui.click(pos_google)
+            log("CLIC", f"'connecter_google' @ ({pos_google[0]}, {pos_google[1]})")
+            time.sleep(2.5)
+        else:
+            log("WATCHEARN", "Tsy hita 'connecter_google' -> manohy mivantana any amin'ny 'start'.")
+    else:
+        log("WATCHEARN", "Tsy misy fichier 'connecter_google.png' -> manohy mivantana any amin'ny 'start'.")
+
+    if mijery_sy_manindry_check_rehetra(max_essais=5):
+        log("WATCHEARN", "Efa voatsindry ny 'check' sisa talohan'ny 'start'.")
+
+    if not os.path.exists(TEMPLATES["start"]):
+        log("MISS", f"Tsy hita '{TEMPLATES['start']}'")
+        return False
+
+    return tsindrio_sary(
+        "start",
+        timeout=8.0,
+        pause_apres=1.5,
+        confiances=CONFIANCES_START,
+        grayscale=False,
+    )
+
+
+def mijery_sy_manindry_check_rehetra(max_essais=5):
+    if not os.path.exists(TEMPLATES["check"]):
+        return False
+
+    nisy_voatsindry = False
+    for _ in range(max_essais):
+        pos_check = hitady_sary(
+            "check",
+            timeout=1.2,
+            confiances=CONFIANCES_WATCH,
+            grayscale=False,
+            premier_haut=True,
+        )
+        if pos_check is None:
+            break
+        pyautogui.click(pos_check)
+        log("CLIC", f"'check' @ ({pos_check[0]}, {pos_check[1]})")
+        nisy_voatsindry = True
+        time.sleep(1.5)
+
+        if os.path.exists(TEMPLATES["verif_check"]):
+            ok = hitady_sary("verif_check", timeout=3.0, confiances=CONFIANCES_WATCH, grayscale=False) is not None
+            log("WATCHEARN", f"verif_check = {ok}")
+            if not ok:
+                break
+    return nisy_voatsindry
+
+
+def manao_choix_open_youtube():
+    resoudre_template_recherche_youtube()
+    resoudre_template_abonner()
+
+    if os.path.exists(TEMPLATES["copy"]):
+        tsindrio_sary("copy", timeout=3.0, pause_apres=0.5, confiances=CONFIANCES_WATCH, grayscale=False)
+
+    if not tsindrio_sary("open_youtube", timeout=3.0, pause_apres=4.0, confiances=CONFIANCES_WATCH, grayscale=False):
+        return False
+
+    hita_barre = False
+    if os.path.exists(TEMPLATES["barre_recherche_youtube"]):
+        hita_barre = tsindrio_sary(
+            "barre_recherche_youtube",
+            timeout=8.0,
+            pause_apres=0.4,
+            confiances=(0.92, 0.86, 0.80, 0.74),
+            grayscale=True,
+        )
+
+    if not hita_barre:
+        log("YT", "Tsy hita 'recherche.png' -> manandrana '/' ho fallback...")
+        time.sleep(1.0)
+        pyautogui.press("/")
+        time.sleep(0.4)
+
+    pyautogui.hotkey("ctrl", "a")
+    time.sleep(0.1)
+    pyautogui.hotkey("ctrl", "v")
+    time.sleep(0.4)
+    pyautogui.press("enter")
+    time.sleep(3.0)
+
+    voatsindry = False
+    if os.path.exists(TEMPLATES["abonner"]):
+        voatsindry = tsindrio_sary(
+            "abonner",
+            timeout=8.0,
+            pause_apres=2.0,
+            confiances=CONFIANCES_ABONNER,
+            grayscale=True,
+            premier_haut=True,
+        )
+
+    if os.path.exists(TEMPLATES["fin_abonner"]):
+        hita_fin = hitady_sary(
+            "fin_abonner",
+            timeout=4.0,
+            confiances=CONFIANCES_ABONNER,
+            grayscale=True,
+        ) is not None
+        log("YT", f"fin_abonner = {hita_fin} (voatsindry={voatsindry})")
+
+    manakatona_onglet_ctrl_w("Ctrl+W nalefa tao amin'ny YouTube -> miverina ao amin'ny WatchEarn.")
+    manakatona_modal_instruction_watchearn()
+    mijery_sy_manindry_check_rehetra(max_essais=3)
+    return True
+
+
+def manao_choix_open_video():
+    if not tsindrio_sary("open_video", timeout=3.0, pause_apres=2.5, confiances=CONFIANCES_WATCH, grayscale=False):
+        return False
+
+    if os.path.exists(TEMPLATES["play"]):
+        tsindrio_sary("play", timeout=6.0, pause_apres=0.5, confiances=CONFIANCES_WATCH, grayscale=False)
+
+    log("VIDEO", "Miandry 4s aorian'ny play...")
+    time.sleep(4.0)
+    manakatona_onglet_ctrl_w("Ctrl+W nalefa tao amin'ny video -> miverina ao amin'ny WatchEarn.")
+    return True
+
+
+def boucle_watchearn():
+    date_fin = time.monotonic() + DUREE_WATCHEARN_SEC
+    log("WATCHEARN", "Manomboka ny boucle WatchEarn (scan écran complet + scroll).")
+
+    scroll_count = 0
+    max_scroll = 6
+
+    while time.monotonic() < date_fin:
+        if mijery_sy_manindry_check_rehetra(max_essais=5):
+            scroll_count = 0
+            continue
+
+        hita_yt = os.path.exists(TEMPLATES["open_youtube"]) and (
+            hitady_sary("open_youtube", timeout=1.2, confiances=CONFIANCES_WATCH, grayscale=False) is not None
+        )
+        hita_vid = os.path.exists(TEMPLATES["open_video"]) and (
+            hitady_sary("open_video", timeout=1.2, confiances=CONFIANCES_WATCH, grayscale=False) is not None
+        )
+
+        if hita_yt:
+            log("WATCHEARN", "Choix: open_youtube")
+            manao_choix_open_youtube()
+            scroll_count = 0
+        elif hita_vid:
+            log("WATCHEARN", "Choix: open_video")
+            manao_choix_open_video()
+            scroll_count = 0
+        elif os.path.exists(TEMPLATES["start"]) and (
+            hitady_sary("start", timeout=1.2, confiances=CONFIANCES_START, grayscale=False) is not None
+        ):
+            tsindrio_sary("start", timeout=1.5, pause_apres=1.5, confiances=CONFIANCES_START, grayscale=False)
+            scroll_count = 0
+        else:
+            if scroll_count < max_scroll:
+                pyautogui.scroll(-550)
+                scroll_count += 1
+                log("SCROLL", f"Midina ({scroll_count}/{max_scroll}) mitady start/task...")
+                time.sleep(0.8)
+            else:
+                pyautogui.scroll(550 * max_scroll)
+                scroll_count = 0
+                log("SCROLL", "Miverina any ambony...")
+                time.sleep(1.5)
+
+    log("WATCHEARN", "Tapitra ny boucle WatchEarn.")
 
 
 def main():
@@ -308,7 +615,9 @@ def main():
         log("STOP", "Tsy tafiditra tao amin'ny pr.social.")
         return
     manindry_instagram()
-    boucle_15_min_instagram()
+    boucle_pr_social_30s()
+    if miditra_watchearn_ary_manomboka():
+        boucle_watchearn()
 
 
 if __name__ == "__main__":
