@@ -53,6 +53,8 @@ TEMPLATES = {
     "check": os.path.join(DOSSIER_WATCHEARN, "check.png"),
     "verif_check": os.path.join(DOSSIER_WATCHEARN, "verif_check.png"),
     "open_video": os.path.join(DOSSIER_WATCHEARN, "open_video.png"),
+    "progress": os.path.join(DOSSIER_WATCHEARN, "progress.png"),
+    "continue_watch": os.path.join(DOSSIER_WATCHEARN, "continue_watch.png"),
     "play": os.path.join(DOSSIER_WATCHEARN, "play.png"),
 }
 
@@ -65,6 +67,7 @@ CONFIANCES_SKIP = (0.92, 0.88, 0.84)
 CONFIANCES_GOOGLE = (0.94, 0.90, 0.86, 0.82)
 CONFIANCES_START = (0.94, 0.90, 0.86, 0.82)
 CONFIANCES_WATCH = (0.94, 0.90, 0.86, 0.82)
+CONFIANCES_CONTINUE = (0.92, 0.88, 0.84)
 CONFIANCES_ABONNER = (0.92, 0.86, 0.80, 0.74, 0.68)
 CONFIANCES_ANNULER = (0.94, 0.90, 0.85, 0.80, 0.74)
 
@@ -75,6 +78,17 @@ pyautogui.PAUSE = 0.05
 def log(dingana, hafatra):
     ora = time.strftime("%H:%M:%S")
     print(f"[{ora}] [{dingana}] {hafatra}")
+
+
+def resoudre_template(cle, anarana_lisitra):
+    if os.path.exists(TEMPLATES.get(cle, "")):
+        return True
+    for anarana in anarana_lisitra:
+        lalana = os.path.join(DOSSIER_WATCHEARN, anarana)
+        if os.path.exists(lalana):
+            TEMPLATES[cle] = lalana
+            return True
+    return False
 
 
 def resoudre_template_instagram():
@@ -89,30 +103,21 @@ def resoudre_template_instagram():
 
 
 def resoudre_template_recherche_youtube():
-    for anarana in ("recherche.png", "barre_recherche_youtube.png"):
-        lalana = os.path.join(DOSSIER_WATCHEARN, anarana)
-        if os.path.exists(lalana):
-            TEMPLATES["barre_recherche_youtube"] = lalana
-            return True
-    return False
+    return resoudre_template("barre_recherche_youtube", ("recherche.png", "barre_recherche_youtube.png"))
 
 
 def resoudre_template_abonner():
-    for anarana in ("abonner", "abonner.png", "abonner.png.png", "abonner.jpg"):
-        lalana = os.path.join(DOSSIER_WATCHEARN, anarana)
-        if os.path.exists(lalana):
-            TEMPLATES["abonner"] = lalana
-            return True
-    return False
+    return resoudre_template("abonner", ("abonner", "abonner.png", "abonner.png.png", "abonner.jpg"))
 
 
 def resoudre_template_annuler():
-    for anarana in ("annuler", "annuler.png", "annuler.png.png", "annuler.jpg"):
-        lalana = os.path.join(DOSSIER_WATCHEARN, anarana)
-        if os.path.exists(lalana):
-            TEMPLATES["annuler"] = lalana
-            return True
-    return False
+    return resoudre_template("annuler", ("annuler", "annuler.png", "annuler.png.png", "annuler.jpg"))
+
+
+def resoudre_templates_continue_watch():
+    ok_prog = resoudre_template("progress", ("progress", "progress.png", "progress.png.png"))
+    ok_cont = resoudre_template("continue_watch", ("continue_watch", "continue_watch.png", "continue_watch.png.png"))
+    return ok_prog or ok_cont
 
 
 def copier_presse_papiers(texte):
@@ -137,7 +142,7 @@ def copier_presse_papiers(texte):
     return False
 
 
-def hitady_sary_multi_echelle(lalan_sary, seuil=0.72):
+def hitady_sary_multi_echelle(lalan_sary, seuil=0.78):
     if cv2 is None or np is None or not os.path.exists(lalan_sary):
         return None
     try:
@@ -151,7 +156,7 @@ def hitady_sary_multi_echelle(lalan_sary, seuil=0.72):
         meilleur_val = -1.0
         meilleur_pos = None
 
-        for echelle in (0.85, 0.90, 0.95, 1.0, 1.05, 1.10, 1.15):
+        for echelle in (0.90, 0.95, 1.0, 1.05, 1.10):
             w_r = int(w_t * echelle)
             h_r = int(h_t * echelle)
             if w_r < 10 or h_r < 10 or w_r > ecran.shape[1] or h_r > ecran.shape[0]:
@@ -171,7 +176,30 @@ def hitady_sary_multi_echelle(lalan_sary, seuil=0.72):
     return None
 
 
-def hitady_sary(cle, timeout=3.0, confiances=CONFIANCES, grayscale=False, premier_haut=False):
+def hitady_boxes(cle, confiances=CONFIANCES, grayscale=False):
+    lalan_sary = TEMPLATES.get(cle)
+    if not lalan_sary or not os.path.exists(lalan_sary):
+        return []
+    for conf in confiances:
+        try:
+            boxes = list(pyautogui.locateAllOnScreen(lalan_sary, confidence=conf, grayscale=grayscale))
+            if boxes:
+                return boxes
+        except pyautogui.ImageNotFoundException:
+            pass
+        except TypeError:
+            try:
+                boxes = list(pyautogui.locateAllOnScreen(lalan_sary, grayscale=grayscale))
+                if boxes:
+                    return boxes
+            except Exception:
+                return []
+        except Exception:
+            return []
+    return []
+
+
+def hitady_sary(cle, timeout=3.0, confiances=CONFIANCES, grayscale=False, premier_haut=False, seuil_opencv=0.78):
     lalan_sary = TEMPLATES.get(cle)
     if not lalan_sary or not os.path.exists(lalan_sary):
         return None
@@ -207,16 +235,17 @@ def hitady_sary(cle, timeout=3.0, confiances=CONFIANCES, grayscale=False, premie
                 return None
         time.sleep(0.15)
 
-    return hitady_sary_multi_echelle(lalan_sary, seuil=0.72)
+    return hitady_sary_multi_echelle(lalan_sary, seuil=seuil_opencv)
 
 
-def tsindrio_sary(cle, timeout=3.0, pause_apres=0.3, confiances=CONFIANCES, grayscale=False, premier_haut=False):
+def tsindrio_sary(cle, timeout=3.0, pause_apres=0.3, confiances=CONFIANCES, grayscale=False, premier_haut=False, seuil_opencv=0.78):
     pos = hitady_sary(
         cle,
         timeout=timeout,
         confiances=confiances,
         grayscale=grayscale,
         premier_haut=premier_haut,
+        seuil_opencv=seuil_opencv,
     )
     if pos is None:
         log("MISS", f"Tsy hita '{cle}' ({TEMPLATES.get(cle)})")
@@ -467,10 +496,11 @@ def mijery_sy_manindry_check_rehetra(max_essais=5):
     for _ in range(max_essais):
         pos_check = hitady_sary(
             "check",
-            timeout=1.2,
+            timeout=1.0,
             confiances=CONFIANCES_WATCH,
             grayscale=False,
             premier_haut=True,
+            seuil_opencv=0.86,
         )
         if pos_check is None:
             break
@@ -480,7 +510,7 @@ def mijery_sy_manindry_check_rehetra(max_essais=5):
         time.sleep(1.5)
 
         if os.path.exists(TEMPLATES["verif_check"]):
-            ok = hitady_sary("verif_check", timeout=3.0, confiances=CONFIANCES_WATCH, grayscale=False) is not None
+            ok = hitady_sary("verif_check", timeout=2.5, confiances=CONFIANCES_WATCH, grayscale=False, seuil_opencv=0.86) is not None
             log("WATCHEARN", f"verif_check = {ok}")
             if not ok:
                 break
@@ -559,38 +589,99 @@ def manao_choix_open_video():
     return True
 
 
+def manao_choix_continue_watch():
+    resoudre_templates_continue_watch()
+    if not os.path.exists(TEMPLATES["continue_watch"]):
+        return False
+
+    prog_boxes = hitady_boxes("progress", confiances=CONFIANCES_CONTINUE, grayscale=True) if os.path.exists(TEMPLATES["progress"]) else []
+    cont_boxes = hitady_boxes("continue_watch", confiances=CONFIANCES_CONTINUE, grayscale=True)
+
+    cible_pos = None
+    if prog_boxes and cont_boxes:
+        prog_top = min(prog_boxes, key=lambda b: b.top)
+        prog_center_y = prog_top.top + (prog_top.height / 2.0)
+        cont_match = min(cont_boxes, key=lambda b: abs((b.top + b.height / 2.0) - prog_center_y))
+        c = pyautogui.center(cont_match)
+        cible_pos = (int(c.x), int(c.y))
+    elif cont_boxes:
+        cont_top = min(cont_boxes, key=lambda b: b.top)
+        c = pyautogui.center(cont_top)
+        cible_pos = (int(c.x), int(c.y))
+    else:
+        cible_pos = hitady_sary(
+            "continue_watch",
+            timeout=1.0,
+            confiances=CONFIANCES_CONTINUE,
+            grayscale=True,
+            premier_haut=True,
+            seuil_opencv=0.84,
+        )
+
+    if cible_pos is None:
+        return False
+
+    pyautogui.click(cible_pos)
+    log("CLIC", f"'continue_watch' (in progress) @ ({cible_pos[0]}, {cible_pos[1]})")
+    time.sleep(2.5)
+
+    if os.path.exists(TEMPLATES["play"]):
+        tsindrio_sary("play", timeout=6.0, pause_apres=0.5, confiances=CONFIANCES_WATCH, grayscale=False)
+
+    log("VIDEO", "Miandry 4s aorian'ny play (continue_watch)...")
+    time.sleep(4.0)
+    manakatona_onglet_ctrl_w("Ctrl+W nalefa tao amin'ny video (continue_watch) -> miverina ao amin'ny WatchEarn.")
+    return True
+
+
 def boucle_watchearn():
     date_fin = time.monotonic() + DUREE_WATCHEARN_SEC
     log("WATCHEARN", "Manomboka ny boucle WatchEarn (scan écran complet + scroll).")
 
     scroll_count = 0
     max_scroll = 6
+    continue_fail_count = 0
 
     while time.monotonic() < date_fin:
         if mijery_sy_manindry_check_rehetra(max_essais=5):
             scroll_count = 0
+            continue_fail_count = 0
             continue
 
         hita_yt = os.path.exists(TEMPLATES["open_youtube"]) and (
-            hitady_sary("open_youtube", timeout=1.2, confiances=CONFIANCES_WATCH, grayscale=False) is not None
+            hitady_sary("open_youtube", timeout=1.0, confiances=CONFIANCES_WATCH, grayscale=False, seuil_opencv=0.86) is not None
         )
         hita_vid = os.path.exists(TEMPLATES["open_video"]) and (
-            hitady_sary("open_video", timeout=1.2, confiances=CONFIANCES_WATCH, grayscale=False) is not None
+            hitady_sary("open_video", timeout=1.0, confiances=CONFIANCES_WATCH, grayscale=False, seuil_opencv=0.86) is not None
+        )
+        resoudre_templates_continue_watch()
+        hita_cont = (continue_fail_count < 2) and os.path.exists(TEMPLATES["continue_watch"]) and (
+            hitady_sary("continue_watch", timeout=0.8, confiances=CONFIANCES_CONTINUE, grayscale=True, seuil_opencv=0.84) is not None
         )
 
         if hita_yt:
             log("WATCHEARN", "Choix: open_youtube")
             manao_choix_open_youtube()
             scroll_count = 0
+            continue_fail_count = 0
         elif hita_vid:
             log("WATCHEARN", "Choix: open_video")
             manao_choix_open_video()
             scroll_count = 0
+            continue_fail_count = 0
+        elif hita_cont:
+            log("WATCHEARN", "Choix: continue_watch (In progress)")
+            if manao_choix_continue_watch():
+                scroll_count = 0
+                continue_fail_count = 0
+            else:
+                continue_fail_count += 1
         elif os.path.exists(TEMPLATES["start"]) and (
-            hitady_sary("start", timeout=1.2, confiances=CONFIANCES_START, grayscale=False) is not None
+            hitady_sary("start", timeout=1.0, confiances=CONFIANCES_START, grayscale=False, seuil_opencv=0.86) is not None
         ):
-            tsindrio_sary("start", timeout=1.5, pause_apres=1.5, confiances=CONFIANCES_START, grayscale=False)
+            tsindrio_sary("start", timeout=1.5, pause_apres=1.5, confiances=CONFIANCES_START, grayscale=False, seuil_opencv=0.86)
             scroll_count = 0
+            continue_fail_count = 0
         else:
             if scroll_count < max_scroll:
                 pyautogui.scroll(-550)
@@ -600,6 +691,7 @@ def boucle_watchearn():
             else:
                 pyautogui.scroll(550 * max_scroll)
                 scroll_count = 0
+                continue_fail_count = 0
                 log("SCROLL", "Miverina any ambony...")
                 time.sleep(1.5)
 
