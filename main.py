@@ -18,7 +18,7 @@ DOSSIER_WATCHEARN = os.path.join(DOSSIER_IMAGES, "watchearn")
 
 URL_PR_SOCIAL = "https://pr.social/tasks"
 URL_WATCHEARN = "https://watchearn.vip/watch/"
-DUREE_BOUCLE_SEC = 30
+DUREE_BOUCLE_SEC = 30  # 30 secondes ao amin'ny pr.social
 DUREE_WATCHEARN_SEC = 15 * 60
 
 CHEMINS_CHROME_WINDOWS = [
@@ -37,6 +37,8 @@ TEMPLATES = {
     "instagram": os.path.join(DOSSIER_PR_SOCIAL, "instagram.png"),
     "commencer": os.path.join(DOSSIER_PR_SOCIAL, "commencer.png"),
     "vers_instagram": os.path.join(DOSSIER_PR_SOCIAL, "vers_instagram.png"),
+    "capture": os.path.join(DOSSIER_PR_SOCIAL, "capture.png"),
+    "refresh": os.path.join(DOSSIER_PR_SOCIAL, "refresh.png"),
     "follow_court": os.path.join(DOSSIER_PR_SOCIAL, "follow_court.png"),
     "follow_large": os.path.join(DOSSIER_PR_SOCIAL, "follow_large.png"),
     "follow": os.path.join(DOSSIER_PR_SOCIAL, "follow.png"),
@@ -61,6 +63,8 @@ TEMPLATES = {
 CONFIANCES = (0.94, 0.90, 0.86)
 CONFIANCES_COMMENCER = (0.92, 0.88, 0.84)
 CONFIANCES_FLECHE = (0.94, 0.90, 0.85)
+CONFIANCES_CAPTURE = (0.92, 0.88, 0.84)
+CONFIANCES_REFRESH = (0.92, 0.88, 0.82, 0.76)
 CONFIANCES_FOLLOW = (0.92, 0.88, 0.82)
 CONFIANCES_VERIF = (0.92, 0.88, 0.84)
 CONFIANCES_SKIP = (0.92, 0.88, 0.84)
@@ -80,15 +84,19 @@ def log(dingana, hafatra):
     print(f"[{ora}] [{dingana}] {hafatra}")
 
 
-def resoudre_template(cle, anarana_lisitra):
+def resoudre_template_dans_dossier(dossier, cle, anarana_lisitra):
     if os.path.exists(TEMPLATES.get(cle, "")):
         return True
     for anarana in anarana_lisitra:
-        lalana = os.path.join(DOSSIER_WATCHEARN, anarana)
+        lalana = os.path.join(dossier, anarana)
         if os.path.exists(lalana):
             TEMPLATES[cle] = lalana
             return True
     return False
+
+
+def resoudre_template(cle, anarana_lisitra):
+    return resoudre_template_dans_dossier(DOSSIER_WATCHEARN, cle, anarana_lisitra)
 
 
 def resoudre_template_instagram():
@@ -100,6 +108,12 @@ def resoudre_template_instagram():
             TEMPLATES["instagram"] = secours
             return True
     return False
+
+
+def resoudre_templates_pr_social_capture_refresh():
+    ok_cap = resoudre_template_dans_dossier(DOSSIER_PR_SOCIAL, "capture", ("capture", "capture.png", "capture.png.png", "capture.jpg"))
+    ok_ref = resoudre_template_dans_dossier(DOSSIER_PR_SOCIAL, "refresh", ("refresh", "refresh.png", "refresh.png.png", "refresh.jpg"))
+    return ok_cap or ok_ref
 
 
 def resoudre_template_recherche_youtube():
@@ -409,8 +423,9 @@ def manindry_tache_suivant_na_autre_tache():
 
 
 def boucle_pr_social_30s():
+    resoudre_templates_pr_social_capture_refresh()
     date_fin = time.monotonic() + DUREE_BOUCLE_SEC
-    log("BOUCLE", f"Manomboka ny boucle Instagram ao amin'ny pr.social mandritra ny {DUREE_BOUCLE_SEC}s (30s).")
+    log("BOUCLE", f"Manomboka ny boucle Instagram ao amin'ny pr.social mandritra ny {DUREE_BOUCLE_SEC}s.")
 
     while time.monotonic() < date_fin:
         pos_fleche = hitady_sary(
@@ -440,6 +455,29 @@ def boucle_pr_social_30s():
             )
 
         if pos_fleche is not None:
+            hita_capture = os.path.exists(TEMPLATES["capture"]) and (
+                hitady_sary(
+                    "capture",
+                    timeout=1.0,
+                    confiances=CONFIANCES_CAPTURE,
+                    grayscale=False,
+                    seuil_opencv=0.84,
+                )
+                is not None
+            )
+            if hita_capture:
+                log("PR_SOCIAL", "Hita 'capture' -> tsy manindry 'vers_instagram', manindry 'refresh'...")
+                if not tsindrio_sary(
+                    "refresh",
+                    timeout=2.5,
+                    pause_apres=1.8,
+                    confiances=CONFIANCES_REFRESH,
+                    grayscale=True,
+                    seuil_opencv=0.80,
+                ):
+                    manindry_tache_suivant_na_autre_tache()
+                continue
+
             pyautogui.click(pos_fleche)
             log("CLIC", f"'vers_instagram' @ ({pos_fleche[0]}, {pos_fleche[1]})")
             manao_follow_instagram()
@@ -449,7 +487,7 @@ def boucle_pr_social_30s():
             log("CAS_2", "Tsy hita 'vers_instagram' -> mitady 'tache_suivant' / 'autre_tache'...")
             manindry_tache_suivant_na_autre_tache()
 
-    log("BOUCLE", "Tapitra ny 30 segondra tao amin'ny pr.social.")
+    log("BOUCLE", f"Tapitra ny {DUREE_BOUCLE_SEC} segondra tao amin'ny pr.social.")
 
 
 def miditra_watchearn_ary_manomboka():
